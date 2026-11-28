@@ -1,0 +1,151 @@
+// Amazon adapter — LIVE scraper of the public search results page.
+// Validated recipe (2026-11): split HTML on result markers, extract
+// h2[aria-label] title, a-offscreen price (USD forced via i18n-prefs cookie),
+// a-icon-alt rating, ratings aria-label count, data-old-hires image.
+import { decodeEntities, fetchText, toNum } from "../http";
+import type { RawOffer, SearchOptions, StoreResult, StoreAdapter } from "../types";
+import { simSearch } from "./sim";
+
+const MARKER = 'data-component-type="s-search-result"';
+
+// memo of successful LIVE results (10 min TTL)
+const MEMO_TTL_MS = 10 * 60 * 1000;
+const memo = new Map<string, { at: number; result: StoreResult }>();
+
+function parseSearchPage(html: string, limit: number): RawOffer[] {
+  const blocks = html.split(MARKER);
+  const items: RawOffer[] = [];
+
+  for (const block of blocks.slice(1)) {
+    if (items.length >= limit) break;
+
+    const asin = (block.match(/data-asin="([A-Z0-9]{10})"/) || [])[1];
+    if (!asin) continue;
+
+    // product title: prefer <h2 aria-label="...">
+    let title = (block.match(/<h2 aria-label="([^"]{5,300})"/) || [])[1];
+    if (!title) {
+      const h2 = block.match(/<h2[^>]*>([\s\S]*?)<\/h2>/);
+      title = h2 ? h2[1].replace(/<[^>]+>/g, "").trim() : "";
+    }
+    title = decodeEntities(title || "");
+    if (title.length < 5) continue;
+
+    // price: a-offscreen first ("$143.99"), else whole+fraction parts.
+    // Amazon hides prices for some geo-restricted listings — keep those
+    // items with priceUsd=null (shown as "unavailable" upstream).
+    let priceUsd: number | null = null;
+    const off = block.match(/class="a-offscreen">\s*\$([\d.,]+)\s*</);
+    if (off) {
+      priceUsd = toNum(off[1]);
+    } else {
+      const whole = (block.match(/class="a-price-whole">([\d,]+)</) || [])[1];
+      const frac = (block.match(/class="a-price-fraction">(\d\d)</) || [])[1];
+      if (whole) {
+        priceUsd = toNum(whole);
+        if (priceUsd !== null && frac) priceUsd += parseInt(frac, 10) / 100;
+      }
+    }
+    if (priceUsd !== null && priceUsd <= 0) priceUsd = null;
+
+    const ratingStr = (block.match(/>([\d.]+) out of 5 stars</) || [])[1];
+    const rating = toNum(ratingStr);
+
+    const reviewsStr =
+      (block.match(/aria-label="([\d,]+) ratings?"/) || [])[1] ||
+      (block.match(/class="a-size-base s-underline-text">([\d,]+)</) || [])[1];
+    const reviews = toNum(reviewsStr);
+
+    const img =
+      (block.match(/data-old-hires="(https:\/\/m\.media-amazon\.com\/images\/I\/[^"]+)"/) ||
+        block.match(/src="(https:\/\/m\.media-amazon\.com\/images\/I\/[^"]+\.jpe?g)"/) ||
+        [])[1] || "";
+
+    const sponsored = /Sponsored/i.test(block.slice(0, 4000));
+
+    items.push({
+      store: "amazon",
+      externalId: asin,
+      title,
+      url: `https://www.amazon.com/dp/${asin}`,
+      image: img,
+      priceUsd: priceUsd !== null ? Math.round(priceUsd * 100) / 100 : null,
+      priceOriginal: priceUsd !== null ? { amount: priceUsd, currency: "USD" } : null,
+      rating,
+      reviews,
+      soldCount: null,
+      sponsored,
+    });
+  }
+  return items;
+}
+
+export const amazonAdapter: StoreAdapter = {
+  id: "amazon",
+  label: "Amazon US",
+
+  async search(query: string, opts: SearchOptions = {}): Promise<StoreResult> {
+    const { limit = 12, timeoutMs = 15000 } = opts;
+    const t0 = Date.now();
+    const q = query.trim();
+
+    // in-memory TTL cache of successful LIVE results — avoids re-hitting
+    // Amazon from the same IP and tripping soft rate-limits (observed:
+    // Amazon serves an empty 200 page after repeated identical requests)
+    const memoKey = `${q.toLowerCase()}::${limit}`;
+    const hit = memo.get(memoKey);
+    if (hit && Date.now() - hit.at < MEMO_TTL_MS) {
+      return { ...hit.result, ms: 0 };
+    }
+
+    try {
+      const url = `https://www.amazon.com/s?k=${encodeURIComponent(q)}`;
+      const headers = { Cookie: "i18n-prefs=USD; lc-main=en_US" };
+      let html = await fetchText(url, { timeoutMs, retries: 1, headers });
+      let items = parseSearchPage(html, limit);
+
+      // occasional empty/interstitial variant — one retry
+      if (items.length === 0) {
+        await new Promise((r) => setTimeout(r, 600));
+        html = await fetchText(url, { timeoutMs, retries: 0, headers });
+        items = parseSearchPage(html, limit);
+      }
+
+      if (items.length === 0) {
+        // structure changed or bot page — fall back to SIM
+        const sim = simSearch(q, "amazon", limit, "simulated (empty live response)");
+        return {
+          store: "amazon",
+          mode: "SIM",
+          ms: Date.now() - t0,
+          queryUsed: q,
+          fetched: sim.items.length,
+          items: sim.items,
+          error: "live page returned 0 parseable items",
+        };
+      }
+
+      const result: StoreResult = {
+        store: "amazon",
+        mode: "LIVE",
+        ms: Date.now() - t0,
+        queryUsed: q,
+        fetched: items.length,
+        items,
+      };
+      memo.set(memoKey, { at: Date.now(), result });
+      return { ...result };
+    } catch (err) {
+      const sim = simSearch(q, "amazon", limit, "simulated (network)");
+      return {
+        store: "amazon",
+        mode: "SIM",
+        ms: Date.now() - t0,
+        queryUsed: q,
+        fetched: sim.items.length,
+        items: sim.items,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  },
+};

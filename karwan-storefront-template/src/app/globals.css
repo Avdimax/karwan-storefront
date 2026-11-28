@@ -1,0 +1,399 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-fa-var), var(--font-sans-var), "Segoe UI", Tahoma, Arial, sans-serif;
+  --font-fa: var(--font-fa-var), var(--font-sans-var), "Segoe UI", Tahoma, Arial, sans-serif;
+  --font-mono: var(--font-mono-var), ui-monospace, SFMono-Regular, monospace;
+  --font-display: var(--font-fa-var), var(--font-sans-var), sans-serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  /* KARWAN Luxe-App v2 core tokens */
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-paper: var(--paper);
+  --color-paper-soft: var(--paper-soft);
+  --color-gold: var(--gold);
+  --color-gold-bright: var(--gold-bright);
+  --color-line-dark: var(--line-dark);
+  --color-live: var(--live);
+  /* Stage-1 vertical hub accents */
+  --color-hub-electronics: var(--hub-electronics);
+  --color-hub-shoes: var(--hub-shoes);
+  --color-hub-pc: var(--hub-pc);
+}
+
+:root {
+  color-scheme: light;
+  --radius: 1rem;
+
+  /* ── KARWAN Luxe-App v2 palette: Warm Alabaster + Deep Obsidian + Caravan Gold ── */
+  --ink: #0a0b0d;            /* Deep Obsidian */
+  --ink-soft: #14161a;       /* Raised obsidian surface */
+  --paper: #f6f6f4;          /* Warm Alabaster */
+  --paper-soft: #ecece8;     /* Soft alabaster surface */
+  --gold: #c9a24b;           /* Caravan Gold */
+  --gold-bright: #e6c87e;    /* Gold hover / highlight */
+  --line-dark: #26282e;      /* 1px border on dark */
+  --live: #3ecf8e;           /* Live-fetch signal green */
+
+  /* Stage-1 vertical accent tokens */
+  --hub-electronics: #0ea5e9;
+  --hub-shoes: #f97316;
+  --hub-pc: #84cc16;
+
+  /* shadcn mapping — light theme = Warm Alabaster */
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: #ffffff;
+  --card-foreground: var(--ink);
+  --popover: #ffffff;
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: var(--paper);
+  --secondary: var(--paper-soft);
+  --secondary-foreground: var(--ink);
+  --muted: var(--paper-soft);
+  --muted-foreground: #686a72;
+  --accent: var(--paper-soft);
+  --accent-foreground: var(--ink);
+  --destructive: #d5484d;
+  --border: #e2e2dc;
+  --input: #e2e2dc;
+  --ring: var(--gold);
+  --chart-1: var(--gold);
+  --chart-2: var(--ink);
+  --chart-3: #686a72;
+  --chart-4: var(--live);
+  --chart-5: var(--gold-bright);
+  --sidebar: var(--paper);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--ink);
+  --sidebar-primary-foreground: var(--paper);
+  --sidebar-accent: var(--paper-soft);
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: #e2e2dc;
+  --sidebar-ring: var(--gold);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #0a0b0d;
+  --foreground: #f6f6f4;
+  --card: #14161a;
+  --card-foreground: #f6f6f4;
+  --popover: #14161a;
+  --popover-foreground: #f6f6f4;
+  --primary: #f6f6f4;
+  --primary-foreground: #0a0b0d;
+  --secondary: #1e2026;
+  --secondary-foreground: #f6f6f4;
+  --muted: #1e2026;
+  --muted-foreground: #9ca0aa;
+  --accent: #1e2026;
+  --accent-foreground: #f6f6f4;
+  --destructive: #e5484d;
+  --border: #26282e;
+  --input: #26282e;
+  --ring: #c9a24b;
+}
+
+/* Progressive cross-document view transitions */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-fa-var), var(--font-sans-var), "Segoe UI", Tahoma, Arial, sans-serif;
+    font-feature-settings: "ss01", "cv11";
+    font-size-adjust: from-font;
+    line-height: 1.5;
+    text-align: start;
+  }
+  @supports not (font-size-adjust: from-font) {
+    body {
+      line-height: 1.6;
+    }
+  }
+  ::selection {
+    background: var(--gold);
+    color: var(--ink);
+  }
+}
+
+/* ─────────────────────────────────────────────────────────
+   KARWAN Luxe-App v2 typography (RTL-first + crisp Latin)
+   ───────────────────────────────────────────────────────── */
+.font-fa {
+  font-family: var(--font-fa-var), var(--font-sans-var), "Segoe UI", Tahoma, Arial, sans-serif;
+  font-feature-settings: "ss01";
+}
+
+.font-display {
+  font-family: var(--font-fa-var), var(--font-sans-var), sans-serif;
+}
+
+.font-display:is(:lang(en), [dir="ltr"]) {
+  font-family: var(--font-sans-var), var(--font-fa-var), sans-serif;
+  letter-spacing: -0.025em;
+}
+
+/* IMPORTANT RTL FIX: never apply letter-spacing or uppercase to Persian characters */
+.font-display-caps {
+  font-family: var(--font-fa-var), var(--font-sans-var), sans-serif;
+  line-height: 1.15;
+}
+
+.font-display-caps:is(:lang(en), [dir="ltr"]) {
+  font-family: var(--font-sans-var), var(--font-fa-var), sans-serif;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  line-height: 0.94;
+}
+
+.font-mono2 {
+  font-family: var(--font-mono-var), ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Isolated LTR inline span for USD prices, model numbers, and ASINs inside RTL copy */
+.ltr-inline {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* Frosted glass surface for sticky headers & mobile bottom dock */
+.glass-dock {
+  background: rgba(246, 246, 244, 0.84);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+}
+.dark .glass-dock {
+  background: rgba(10, 11, 13, 0.84);
+}
+@media (forced-colors: active) {
+  .glass-dock {
+    background: Canvas;
+    border: 1px solid CanvasText;
+  }
+}
+
+/* Safe-area bottom padding for notched mobile viewports */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Giant outlined wordmark (footer / 404 signature) */
+.wordmark-outline {
+  font-family: var(--font-sans-var), sans-serif;
+  font-weight: 700;
+  text-transform: uppercase;
+  line-height: 0.8;
+  letter-spacing: 0.02em;
+  color: transparent;
+  -webkit-text-stroke: 1.5px rgba(246, 246, 244, 0.24);
+  user-select: none;
+}
+.wordmark-outline-light {
+  font-family: var(--font-sans-var), sans-serif;
+  font-weight: 700;
+  text-transform: uppercase;
+  line-height: 0.8;
+  letter-spacing: 0.02em;
+  color: transparent;
+  -webkit-text-stroke: 1.5px rgba(10, 11, 13, 0.16);
+  user-select: none;
+}
+@media (forced-colors: active) {
+  .wordmark-outline,
+  .wordmark-outline-light {
+    color: CanvasText;
+    -webkit-text-stroke: 0;
+  }
+}
+
+/* Gold gradient text for hero accents */
+.text-gold-grad {
+  background: linear-gradient(115deg, #a87f2e 0%, #e6c87e 45%, #c9a24b 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Star glyph (decorative asterisk) */
+.star-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--gold);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .star-glyph {
+    animation: star-spin 14s linear infinite;
+  }
+}
+@keyframes star-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Marquee ticker (seamless loop in both LTR & RTL) */
+.marquee {
+  overflow: hidden;
+  position: relative;
+}
+.marquee-track {
+  display: flex;
+  width: max-content;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .marquee-track {
+    animation: marquee-x 38s linear infinite;
+  }
+  [dir="rtl"] .marquee-track {
+    animation-name: marquee-x-rtl;
+  }
+}
+.marquee:hover .marquee-track,
+.marquee:focus-within .marquee-track,
+.marquee[data-paused="true"] .marquee-track {
+  animation-play-state: paused;
+}
+@keyframes marquee-x {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@keyframes marquee-x-rtl {
+  from { transform: translateX(0); }
+  to { transform: translateX(50%); }
+}
+
+/* Fine grid backdrop (light) — blueprint feel */
+.bg-grid-light {
+  background-image:
+    linear-gradient(to right, rgba(10, 11, 13, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(10, 11, 13, 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+/* Fine grid backdrop (dark) */
+.bg-grid-dark {
+  color-scheme: dark;
+  background-image:
+    linear-gradient(to right, rgba(246, 246, 244, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(246, 246, 244, 0.05) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+/* Radial glow for dark hero */
+.bg-glow-dark {
+  background:
+    radial-gradient(ellipse 60% 45% at 50% -5%, rgba(201, 162, 75, 0.16), transparent 70%),
+    radial-gradient(ellipse 40% 35% at 85% 110%, rgba(201, 162, 75, 0.07), transparent 70%);
+}
+
+/* Reveal-on-scroll */
+.reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1), transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.reveal.is-in {
+  opacity: 1;
+  transform: translateY(0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+/* Product card image zoom */
+.img-zoom img {
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.img-zoom:hover img {
+  transform: scale(1.05);
+}
+
+/* Thin scrollbar for carousel rows */
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: #a9a9a2 transparent;
+}
+@supports not (scrollbar-color: auto) {
+  .scrollbar-thin {
+    scrollbar-width: auto;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    height: 6px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: #a9a9a2;
+    border-radius: 3px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+    background: #686a72;
+  }
+}
+
+/* Number / eyebrow chip (RTL-safe: no letter-spacing on Persian text) */
+.num-chip {
+  font-family: var(--font-fa-var), var(--font-mono-var), ui-monospace, monospace;
+  font-size: 0.75rem;
+  color: var(--gold);
+}
+.num-chip:is(:lang(en), [dir="ltr"]) {
+  font-family: var(--font-mono-var), ui-monospace, monospace;
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}

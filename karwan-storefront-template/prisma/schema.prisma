@@ -1,0 +1,137 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Telemetry for every smart-search execution (feeds /api/evidence)
+model SearchLog {
+  id               Int      @id @default(autoincrement())
+  queryRaw         String
+  queryType        String // KEYWORD | URL
+  language         String // fa | en
+  normalized       String
+  keywordsUsed     String
+  category         String?
+  totalMs          Int
+  resultsRaw       Int
+  resultsUnique    Int
+  duplicatesMerged Int
+  storesJson       String // per-store telemetry: mode, ms, fetched, errors
+  metaJson         String // fx, translation, ranking weights, warnings
+  createdAt        DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// Permanent Persian-translation cache (product titles / UI strings)
+model TranslationCache {
+  hash      String   @id // sha1(source + engine)
+  source    String
+  target    String
+  engine    String // zai-llm | fallback-dict
+  createdAt DateTime @default(now())
+
+  @@index([engine])
+}
+
+// USD -> IRR rate snapshots (free-market primary source: TGJU)
+model FxRate {
+  id        Int      @id @default(autoincrement())
+  usdIrr    Float
+  source    String // tgju | er-api | snapshot
+  fetchedAt DateTime @default(now())
+
+  @@index([fetchedAt])
+}
+
+// Carousel responses cached per store (TTL enforced in code)
+model CarouselCache {
+  store     String   @id // amazon | ebay | aliexpress
+  itemsJson String
+  mode      String
+  ms        Int
+  query     String
+  fetchedAt DateTime @default(now())
+}
+
+// Unified product cache — powers the dynamic product detail page (PDP).
+// Upserted fire-and-forget on every smart-search / carousel fetch.
+model ProductCache {
+  store        String   // amazon | ebay | aliexpress
+  externalId   String   // ASIN / eBay item id / AliExpress productId
+  title        String
+  titleFa      String?
+  descriptionFa String?
+  image        String
+  url          String
+  priceUsd     Float?
+  rating       Float?
+  reviews      Int?
+  soldCount    String?
+  category     String?
+  specsJson    String? // [{k, v}] — normalized from source listing
+  searchCount  Int      @default(1)
+  firstSeenAt  DateTime @default(now())
+  lastSeenAt   DateTime @default(now())
+
+  @@id([store, externalId])
+  @@index([lastSeenAt])
+  @@index([category])
+}
+
+// Customer order created at checkout (ZarinPal-ready, PENDING_PAYMENT default)
+model Order {
+  id        Int      @id @default(autoincrement())
+  code      String   @unique // KRW-2XJ47Q style human-readable tracking code
+  email     String
+  phone     String?
+  receiver  String
+  address   String
+  city      String
+  postalCode String?
+  itemsJson String // snapshot of cart items at purchase time
+  subtotalUsd Float
+  landedUsd   Float
+  totalIrr    Float
+  fxAtOrder   Float
+  status      String  @default("PENDING_PAYMENT") // PENDING_PAYMENT | PAID | PROCESSING | SHIPPED | DELIVERED | CANCELLED
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@index([email])
+  @@index([createdAt])
+}
+
+// Journal / buying-guide articles (SEO + trust content)
+model Article {
+  slug        String   @id
+  title       String
+  titleFa     String
+  excerpt     String
+  excerptFa   String
+  body        String // markdown-lite (## headings, paragraphs, - bullets)
+  minutes     Int      @default(4)
+  tag         String
+  publishedAt DateTime @default(now())
+}
+
+// Contact-form inbox
+model ContactMessage {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String
+  subject   String
+  message   String
+  createdAt DateTime @default(now())
+}
+
+// Newsletter subscribers
+model NewsletterSubscriber {
+  email     String   @id
+  createdAt DateTime @default(now())
+}

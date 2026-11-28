@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Next.js build & dev cache
+.next/
+out/
+
+# TypeScript incremental build info
+tsconfig.tsbuildinfo
+next-env.d.ts
+
+# Environment & secrets
+.env
+.env*.local
+
+# Logs & OS files
+*.log
+dev.log
+server.log
+.DS_Store
+
+# Optional: uncomment if you don't want to commit the local SQLite dev DB
+# db/*.db
+# db/*.db-journal

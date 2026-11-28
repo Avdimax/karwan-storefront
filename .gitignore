@@ -1,0 +1,44 @@
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.tmp
+*.temp
+*.bak
+*.swp
+
+# Backup archives
+*.zip
+
+# Dependencies
+node_modules/
+
+# Bun-related files
+bun.lock
+bun.lockb
+.bun/
+
+# Next.js / build & cache
+.next/
+out/
+dist/
+build/
+.cache/
+.turbo/
+tsconfig.tsbuildinfo
+next-env.d.ts
+
+# Environment & secrets
+.env
+.env*.local
+!.env.example
+
+# Logs
+*.log
+dev.log
+server.log
+
+# Local SQLite databases
+**/db/*.db
+**/db/*.db-journal
+**/db/*.db-wal
+**/db/*.db-shm

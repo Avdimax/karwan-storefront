@@ -1,0 +1,161 @@
+# KARWAN — Cross-Border Storefront Template
+
+**One search. Three world stores.** A production-grade storefront template for a
+cross-border shopping aggregator targeting Iran (Malltina-class), implementing the
+R&D blueprint of documents 01–05: smart search across Amazon / eBay / AliExpress,
+dual USD–IRR pricing, landed-cost transparency, Persian translations, and a full
+commerce flow (cart → checkout → orders → tracking).
+
+> UI/UX style: **Vortek – Futuristic Tech & VR Website** (monochrome futuristic,
+> giant display typography, thin borders, star glyphs, marquee ticker), fused with
+> a **gold accent** (`#C9A24B`) from the client brand assets. Rebrand in one file:
+> `src/lib/site.ts` + `src/app/globals.css` tokens.
+
+---
+
+## 1. Quick start
+
+```bash
+# prerequisites: bun (or node 20+) — the project ships with a lockfile for bun
+bun install
+
+# database (SQLite via Prisma) — schema + dev database are included
+bun run db:generate
+bun run db:push          # only if you want to regenerate db/custom.db from schema
+
+# seed the journal articles
+bun scripts/seed.ts
+
+# production
+bun run build
+bun run start            # http://localhost:3000
+
+# development
+bun run dev
+```
+
+The SQLite database ships **pre-populated** (`db/custom.db`): 9 seeded tables,
+journal articles, a warm `ProductCache` (~150 real offers), FX snapshots, search
+telemetry and a demo order. First page-load fetches live carousels.
+
+### Enable live eBay results
+
+eBay uses its official Browse API. Add production `EBAY_CLIENT_ID` and
+`EBAY_CLIENT_SECRET` from an eBay Developer Program application to `.env`, then
+restart the server. eBay requires an Application access token for Browse API
+calls, and production use of the Buy APIs may require eBay partner approval.
+Without production access, eBay returns clearly marked simulated listings; the
+public search page responds with HTTP 403 from this server. Set the same
+variables in the hosting provider's server-side environment for a deployed site.
+
+## 2. What's inside
+
+```
+├─ src/app                     # Next.js 16 App Router — 16 storefront routes + 6 API routes
+│  ├─ page.tsx                 # Home (server component, direct engine access)
+│  ├─ search/                  # Smart-search results (URL-stateful, filter rail, engine receipt)
+│  ├─ product/[store]/[id]/    # Dynamic PDP: dual price, landed table, Persian description
+│  ├─ collections/[slug]/      # Curated smart-search queries
+│  ├─ stores/                  # Store status matrix + live rails
+│  ├─ deals/                   # Price-cap searches (under $25/$50/$100/$250)
+│  ├─ cart · checkout · account · track
+│  ├─ journal · faq · about · contact · legal · not-found
+│  └─ api/                     # search · carousel · fx · orders · orders/[code] · contact
+├─ src/components/kit          # The design system (header, footer, ticker, cards, rails…)
+├─ src/components/storefront/  # shared.ts — types + store metadata + formatters
+├─ src/lib
+│  ├─ catalog/                 # ★ the smart-search engine (see §3)
+│  ├─ pdp.ts                   # ProductCache upsert/read + Persian description (LLM, cached)
+│  ├─ landed.ts                # landed-cost model (configurable constants)
+│  ├─ cart-store.ts            # zustand cart (localStorage-persisted)
+│  ├─ site.ts                  # ★ brand, nav, collections, FAQ — single rebrand file
+│  └─ wishlist.ts              # localStorage wishlist
+├─ prisma/schema.prisma        # 9 models (see §4)
+├─ db/custom.db                # pre-seeded SQLite database
+├─ scripts/seed.ts             # journal seeder
+└─ docs/
+   ├─ INFORMATION-ARCHITECTURE.md   # every page/tab/element, with reasoning
+   ├─ DESIGN-SYSTEM.md              # tokens, typography, components, template mapping
+   └─ screenshots/                  # rendered evidence of every key page
+```
+
+## 3. The smart-search engine (`src/lib/catalog/`)
+
+Fully implemented server-side pipeline — **not a mock**:
+
+```
+classify → normalize → fan-out ×3 → dedup → rank → translate → dual-currency → log
+```
+
+- **classify** — keyword vs URL (Amazon `?k=`/ASIN, eBay `_nkw`, AliExpress slug),
+  Persian detection, price intents ("under 30", "زیر ۵۰", Toman-sized numbers).
+- **normalize** — fa→en shopping lexicon (`lexicon.ts`, 150+ entries), Persian digit
+  folding, brand & category detection.
+- **fan-out** — three adapters behind one contract (`StoreAdapter`); Amazon &
+  AliExpress fetch **live** through the offshore worker path, eBay serves the
+  best-known dataset (Browse API-ready); adapters never throw (LIVE/SIM/ERROR modes).
+- **dedup** — token-signature merge of cross-store duplicates (cheapest kept).
+- **rank** — relevance 45% · rating 25% · reviews 15% · price competitiveness 15%.
+- **translate** — Persian titles via z-ai LLM, batched, **cached permanently**
+  (TranslationCache), dictionary fallback.
+- **dual-currency** — USD→IRR at the live TGJU free-market snapshot (er-api backup).
+- **log** — every run persisted to SearchLog (visible in the engine receipt UI).
+
+Public behavior of each run: raw count → unique count → merged duplicates →
+per-store mode/latency → FX snapshot → translation stats → total ms.
+
+## 4. Database (Prisma + SQLite)
+
+| Model | Purpose |
+|---|---|
+| `SearchLog` | per-run telemetry of the engine |
+| `TranslationCache` | permanent Persian title cache (hash-keyed) |
+| `FxRate` | USD→IRR snapshots (TGJU / er-api) |
+| `CarouselCache` | per-store rail payloads (15-min TTL, hourly query rotation) |
+| `ProductCache` | unified product store powering the PDP (upserted on every fetch) |
+| `Order` | checkout rows with frozen FX, `KRW-` tracking codes, status flow |
+| `Article` | journal buying guides |
+| `ContactMessage` | contact inbox |
+| `NewsletterSubscriber` | newsletter opt-ins |
+
+Swap `provider = "sqlite"` for `postgresql` in `prisma/schema.prisma` when moving
+to production; the schema is portable.
+
+## 5. Landed-cost model (`src/lib/landed.ts`)
+
+```
+landed = item
+       + international shipping   (8% of item, min $5 — air freight)
+       + customs & clearance      (15% of item + shipping)
+       + service fee              (7% of item, min $2)
+```
+
+Rendered line-by-line on every PDP and frozen at checkout (rate stored on the
+`Order` row). Tune the four constants in one file when trade terms change.
+
+## 6. API surface
+
+| Endpoint | Method | Description |
+|---|---|---|
+| `/api/search` | POST | full smart-search run (query, limit, store filter) |
+| `/api/carousel?store=` | GET | per-store trending rail (TTL-cached, `refresh=1` forces) |
+| `/api/fx` | GET | live USD→IRR snapshot |
+| `/api/orders` | POST / GET | create order / list by email |
+| `/api/orders/[code]` | GET | track a `KRW-` order (status stages) |
+| `/api/contact` | POST | contact message or `newsletter: true` opt-in |
+| `/api/evidence` | GET | DB counters (searches, translations, cached products…) |
+
+## 7. Rebranding in one file
+
+- Name/tagline/nav/collections/FAQ copy: `src/lib/site.ts`
+- Palette, fonts, radii: `src/app/globals.css` (`:root` tokens + Google Fonts links)
+- Store identities (badges/dots): `STORE_META` in `src/components/storefront/shared.ts`
+- Landed-cost constants: `src/lib/landed.ts`
+
+## 8. Notes & milestone boundaries
+
+- Payment is ZarinPal-ready: checkout stores `PENDING_PAYMENT` + rate snapshot and
+  returns the tracking code; wire the gateway redirect/verification in milestone 3.
+- eBay is SIM by design until Browse API keys are provisioned (see doc 01 §Data).
+- Account page is an email-lookup demo; production adds OTP auth via Kavenegar.
+- All network-dependent features degrade gracefully offline (SIM + fallbacks).
