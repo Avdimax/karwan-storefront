@@ -2,9 +2,11 @@
 import Link from "next/link";
 import { ArrowLeft, Compass, Layers, Sparkles } from "lucide-react";
 import { COLLECTIONS, DEPARTMENT_TREE } from "@/lib/site";
+import { QUAD_DISCOVERY_ROW_1, QUAD_DISCOVERY_ROW_2 } from "@/lib/merchandising";
 import { toPersianDigits } from "@/components/storefront/shared";
 import { SectionHead } from "@/components/kit/SectionHead";
 import { Reveal } from "@/components/kit/Reveal";
+import { QuadCategoryGrid } from "@/components/kit/QuadCategoryGrid";
 
 export const metadata = {
   title: "ویترین دسته‌بندی‌های جهانی کاروان | Collections",
@@ -44,11 +46,26 @@ export default function CollectionsIndex() {
         </div>
       </section>
 
-      {/* Section 01 — Department Tree Showcase */}
-      <section className="bg-paper py-12 sm:py-16">
+      {/* Section 01 — Primary Visual Browse (32 Quad-Tile Discovery Entry Points) */}
+      <section className="border-b border-border bg-paper py-10 sm:py-12">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <SectionHead
             n="01"
+            title="Visual Discovery"
+            titleFa="دسته‌بندی‌های پربازدید جهانی"
+            blurb="۳۲ مسیر سریع و تصویری برای دسترسی فوری به پرفروش‌ترین شاخه‌های دیجیتال، کتونی، قطعات کامپیوتر و خانه مدرن."
+          />
+          <QuadCategoryGrid
+            cards={[...QUAD_DISCOVERY_ROW_1, ...QUAD_DISCOVERY_ROW_2]}
+          />
+        </div>
+      </section>
+
+      {/* Section 02 — Department Tree Showcase */}
+      <section className="bg-paper-soft py-12 sm:py-16">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <SectionHead
+            n="02"
             title="Global Departments"
             titleFa="دپارتمان‌های تخصصی"
             blurb="زیرمجموعه‌ها و برندهای منتخب هر حوزه را مستقیم باز کنید و قیمت تمام‌شده درب منزل را ببینید."
@@ -128,11 +145,11 @@ export default function CollectionsIndex() {
         </div>
       </section>
 
-      {/* Section 02 — Curated Collections Grid */}
-      <section className="border-t border-border bg-paper-soft py-12 sm:py-16">
+      {/* Section 03 — Curated Collections Grid */}
+      <section className="border-t border-border bg-paper py-12 sm:py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <SectionHead
-            n="02"
+            n="03"
             title="Curated Collections"
             titleFa="کلکسیون‌های محبوب خریداران"
             blurb="دسته‌بندی‌های آماده برای کشف سریع‌ترین و پرفروش‌ترین کالاهای جهانی."

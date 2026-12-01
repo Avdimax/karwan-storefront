@@ -12,6 +12,34 @@ const MARKER = 'data-component-type="s-search-result"';
 const MEMO_TTL_MS = 10 * 60 * 1000;
 const memo = new Map<string, { at: number; result: StoreResult }>();
 
+function inferAmazonDepartment(query: string): string | null {
+  if (/\b(shoes?|sneakers?|nike|adidas|new\s*balance|jordan|salomon|asics|timberland|boots?|footwear)\b/i.test(query)) {
+    return "fashion-mens-shoes";
+  }
+  if (/\b(rtx|gpu|ryzen|nvme|ssd|motherboard|ram|ddr[45]|keyboard|mouse|cpu|graphics\s*card|monitor)\b/i.test(query)) {
+    return "computers";
+  }
+  if (/\b(watch(?:es)?|seiko|tissot|garmin|casio|g-shock|smartwatch)\b/i.test(query)) {
+    return "fashion-watches";
+  }
+  if (
+    /\b(iphone|samsung|galaxy|ipad|tablet|kindle|sony|bose|airpods|earbuds?|headphones?|camera|gopro|speaker|anker|ugreen|charger|power\s*bank|playstation|ps5|xbox|nintendo|vr|laptop|macbook|electronics?|audio|gaming)\b/i.test(
+      query
+    )
+  ) {
+    return "electronics";
+  }
+  return null;
+}
+
+function preferOrganicOffers(items: RawOffer[], limit: number): RawOffer[] {
+  const organic = items.filter((item) => !item.sponsored);
+  if (organic.length >= Math.min(limit, 4)) {
+    return organic.slice(0, limit);
+  }
+  return items.slice(0, limit);
+}
+
 function parseSearchPage(html: string, limit: number): RawOffer[] {
   const blocks = html.split(MARKER);
   const items: RawOffer[] = [];
@@ -89,26 +117,29 @@ export const amazonAdapter: StoreAdapter = {
     const t0 = Date.now();
     const q = query.trim();
 
+    const dept = inferAmazonDepartment(q);
+
     // in-memory TTL cache of successful LIVE results — avoids re-hitting
     // Amazon from the same IP and tripping soft rate-limits (observed:
     // Amazon serves an empty 200 page after repeated identical requests)
-    const memoKey = `${q.toLowerCase()}::${limit}`;
+    const memoKey = `${q.toLowerCase()}::${dept ?? "all"}::${limit}`;
     const hit = memo.get(memoKey);
     if (hit && Date.now() - hit.at < MEMO_TTL_MS) {
       return { ...hit.result, ms: 0 };
     }
 
     try {
-      const url = `https://www.amazon.com/s?k=${encodeURIComponent(q)}`;
+      const url = `https://www.amazon.com/s?k=${encodeURIComponent(q)}${dept ? `&i=${dept}` : ""}`;
       const headers = { Cookie: "i18n-prefs=USD; lc-main=en_US" };
+      const parseCap = Math.max(limit * 2, limit + 8);
       let html = await fetchText(url, { timeoutMs, retries: 1, headers });
-      let items = parseSearchPage(html, limit);
+      let items = preferOrganicOffers(parseSearchPage(html, parseCap), limit);
 
       // occasional empty/interstitial variant — one retry
       if (items.length === 0) {
         await new Promise((r) => setTimeout(r, 600));
         html = await fetchText(url, { timeoutMs, retries: 0, headers });
-        items = parseSearchPage(html, limit);
+        items = preferOrganicOffers(parseSearchPage(html, parseCap), limit);
       }
 
       if (items.length === 0) {

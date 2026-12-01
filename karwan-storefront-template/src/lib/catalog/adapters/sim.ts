@@ -455,12 +455,12 @@ const CURATED_CATALOG: CuratedOfferSpec[] = [
     image: IMG.sportWatch,
   },
 
-  // ── Cameras & Drones ──
+  // ── Cameras & Action Cams ──
   {
     id: "KRW-CAM-A74",
     stores: ["ebay", "amazon"],
     category: "cameras",
-    keywords: ["sony", "camera", "lens", "mirrorless", "alpha", "dji", "drone"],
+    keywords: ["sony", "camera", "lens", "mirrorless", "alpha", "vlog"],
     title: "Sony Alpha a7 IV Full-Frame Mirrorless Camera with 28-70mm Lens",
     titleFa: "دوربین بدون‌آینه فول‌فریم سونی Alpha a7 IV همراه لنز ۲۸-۷۰",
     priceUsd: 2198.0,
@@ -470,16 +470,16 @@ const CURATED_CATALOG: CuratedOfferSpec[] = [
     image: IMG.camera,
   },
   {
-    id: "KRW-CAM-DJI",
+    id: "KRW-CAM-GPRO13",
     stores: ["ebay", "amazon", "aliexpress"],
     category: "cameras",
-    keywords: ["dji", "mini", "4", "drone", "camera", "4k", "tripod"],
-    title: "DJI Mini 4 Pro 4K HDR Camera Drone with RC 2 Screen Controller",
-    titleFa: "پهپاد فیلم‌برداری DJI Mini 4 Pro با دوربین ۴K و ریموت نمایشگردار",
-    priceUsd: 759.0,
-    rating: 4.9,
-    reviews: 4780,
-    soldCount: "1.6k+ sold",
+    keywords: ["gopro", "hero", "13", "action", "camera", "5.3k", "4k", "vlog", "waterproof", "tripod"],
+    title: "GoPro HERO13 Black 5.3K60 Waterproof Action Camera",
+    titleFa: "دوربین اکشن GoPro HERO13 Black با فیلم‌برداری ۵.۳K ضدآب",
+    priceUsd: 349.0,
+    rating: 4.8,
+    reviews: 6840,
+    soldCount: "2.4k+ sold",
     image: IMG.camera,
   },
 

@@ -17,6 +17,13 @@ export {
   type Locale,
   type TextDir,
 } from "@/lib/i18n-dir";
+export {
+  CORE_HUB_SUGGESTIONS,
+  type PolicyAction,
+  type PolicyDecision,
+  type SuggestedHub,
+} from "@/lib/catalog/guardrail";
+import type { PolicyDecision } from "@/lib/catalog/guardrail";
 
 export type StoreId = "amazon" | "ebay" | "aliexpress";
 export type StoreMode = "LIVE" | "SIM" | "ERROR";
@@ -38,6 +45,7 @@ export interface UnifiedItem {
   sponsored: boolean;
   matchScore: number;
   duplicateCount: number;
+  policyNoticeFa?: string;
 }
 
 export interface StoreTelemetry {
@@ -72,6 +80,7 @@ export interface SearchResponse {
   totalMs: number;
   warnings: string[];
   logId: number | null;
+  blocked?: PolicyDecision;
 }
 
 export interface CarouselItem {

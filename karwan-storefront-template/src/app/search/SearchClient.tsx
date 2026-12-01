@@ -3,12 +3,16 @@
 // Smart-search results client — products above the fold, collapsible engine receipt,
 // sticky desktop filters, and Vaul mobile filter bottom sheet.
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ChevronDown,
+  Compass,
   Filter,
+  Info,
   Loader2,
   RotateCcw,
+  ShieldAlert,
   SlidersHorizontal,
   Sparkles,
   X,
@@ -29,6 +33,7 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer";
 import {
+  CORE_HUB_SUGGESTIONS,
   fmtTomanFa,
   STORE_META,
   toPersianDigits,
@@ -375,6 +380,77 @@ export function SearchClient() {
       </div>
 
       <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-7">
+        {/* Blocked Policy / Out-of-Scope Guidance Card */}
+        {!loading && data?.blocked ? (
+          <section
+            aria-label="راهنمای محدوده محصولات کاروان"
+            className="mx-auto my-4 max-w-3xl rounded-3xl border border-border bg-card p-6 shadow-sm sm:p-8"
+          >
+            {(() => {
+              const blocked = data.blocked;
+              const isHard = blocked.action === "HARD_EXCLUDE";
+              const hubs = blocked.suggestedHubs ?? CORE_HUB_SUGGESTIONS;
+              return (
+                <div className="flex flex-col items-start gap-5 text-right">
+                  <div className="flex items-center gap-3">
+                    <span
+                      className={`inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
+                        isHard
+                          ? "border border-gold/40 bg-ink text-gold-bright"
+                          : "border border-border bg-paper-soft text-ink"
+                      }`}
+                    >
+                      {isHard ? (
+                        <ShieldAlert className="h-6 w-6" aria-hidden="true" />
+                      ) : (
+                        <Compass className="h-6 w-6 text-gold" aria-hidden="true" />
+                      )}
+                    </span>
+                    <div>
+                      <span className="text-[11px] font-semibold text-gold">
+                        {isHard ? "محدودیت قانونی و گمرکی" : "محدوده تخصصی کاروان"}
+                      </span>
+                      <h2 className="mt-0.5 text-lg font-extrabold text-ink sm:text-xl">
+                        {blocked.titleFa ?? "این کالا در کاروان قابل سفارش نیست"}
+                      </h2>
+                    </div>
+                  </div>
+
+                  <p className="text-sm leading-7 text-muted-foreground">
+                    {blocked.messageFa}
+                  </p>
+
+                  <div className="w-full border-t border-border pt-4">
+                    <p className="mb-3 text-xs font-bold text-ink">
+                      دسته‌بندی‌های تخصصی و مجاز کاروان:
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {hubs.map((hub) => (
+                        <Link
+                          key={hub.href}
+                          href={hub.href}
+                          className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-paper-soft px-4 py-2 text-xs font-semibold text-ink transition-colors hover:border-gold hover:bg-gold/15"
+                        >
+                          {hub.labelFa}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="pt-1">
+                    <Link
+                      href="/"
+                      className="inline-flex min-h-10 items-center justify-center rounded-xl bg-ink px-5 py-2.5 text-xs font-bold text-paper transition-colors hover:bg-gold hover:text-ink"
+                    >
+                      بازگشت به صفحه اصلی
+                    </Link>
+                  </div>
+                </div>
+              );
+            })()}
+          </section>
+        ) : (
+          <>
         {/* Mobile sticky filter & sort bar (< lg) */}
         <div className="sticky top-[114px] md:top-[151px] z-30 -mx-4 mb-4 flex items-center justify-between gap-3 border-y border-border bg-paper/95 px-4 py-2.5 backdrop-blur-md sm:-mx-6 sm:px-6 lg:hidden">
           <Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
@@ -613,6 +689,18 @@ export function SearchClient() {
 
             {!loading && data && (
               <>
+                {(() => {
+                  const tier2Notice = items.find((it) => it.policyNoticeFa)?.policyNoticeFa;
+                  return tier2Notice ? (
+                    <div
+                      role="note"
+                      className="mb-4 flex items-start gap-2.5 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs leading-6 text-amber-900 dark:text-amber-200"
+                    >
+                      <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+                      <span>{tier2Notice}</span>
+                    </div>
+                  ) : null;
+                })()}
                 <div className="mb-4 hidden flex-wrap items-center gap-2 text-sm lg:flex">
                   <span className="font-bold text-ink">
                     {toPersianDigits(items.length)} کالا
@@ -680,6 +768,8 @@ export function SearchClient() {
             )}
           </div>
         </div>
+          </>
+        )}
       </div>
     </div>
   );

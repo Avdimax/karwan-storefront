@@ -72,6 +72,7 @@ export interface UnifiedItem {
   sponsored: boolean;
   matchScore: number; // 0..100
   duplicateCount: number; // how many similar offers were merged into this
+  policyNoticeFa?: string;
 }
 
 export interface StoreTelemetry {

@@ -8,6 +8,7 @@ import { amazonAdapter } from "./adapters/amazon";
 import { ebayAdapter } from "./adapters/ebay";
 import { aliexpressAdapter } from "./adapters/aliexpress";
 import { curatedFallbackOffers, getCuratedTitleFa } from "./adapters/sim";
+import { evaluateOffer, isBlockedDecision } from "./guardrail";
 import type { RawOffer, StoreId, StoreMode } from "./types";
 
 const TRENDING: Record<StoreId, string[]> = {
@@ -29,7 +30,7 @@ const TRENDING: Record<StoreId, string[]> = {
     "air jordan 1 retro",
     "refurbished iphone 15 pro",
     "gaming laptop rtx",
-    "dji mini 4 pro drone",
+    "playstation 5 dualsense controller",
     "keychron mechanical keyboard",
     "seiko automatic watch",
     "sony alpha mirrorless camera",
@@ -89,6 +90,7 @@ function hasValidPrice(priceUsd: number | null | undefined): priceUsd is number 
 
 function hasCleanPresentation(item: {
   title: string;
+  url?: string;
   image: string;
   priceUsd: number | null;
 }): boolean {
@@ -101,6 +103,12 @@ function hasCleanPresentation(item: {
     return false;
   }
   if (/—\s*simulated/i.test(item.title)) return false;
+  const policy = evaluateOffer({
+    title: item.title,
+    url: item.url,
+    priceUsd: item.priceUsd,
+  });
+  if (isBlockedDecision(policy)) return false;
   return true;
 }
 
@@ -127,11 +135,12 @@ function filterAndBackfillOffers(
   }
 
   // Backfill with curated, reliably priced offers so homepage rails NEVER
-  // display "price on request" or empty rows when upstream geo-hides prices.
+  // display "price on request", restricted items, or empty rows when upstream geo-hides prices.
   const fallbackPool = curatedFallbackOffers(store, query, CAROUSEL_LIMIT + 4);
   const merged = [...cleanLive];
   for (const fb of fallbackPool) {
     if (merged.length >= CAROUSEL_LIMIT) break;
+    if (!hasCleanPresentation(fb)) continue;
     const titleKey = fb.title.trim().toLowerCase();
     if (seenIds.has(fb.externalId) || seenTitles.has(titleKey)) continue;
     seenIds.add(fb.externalId);

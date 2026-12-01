@@ -1,6 +1,7 @@
 // Orders API — create at checkout, list by email (account), get by code (track).
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { evaluateOffer, isBlockedDecision } from "@/lib/catalog/guardrail";
 
 interface IncomingItem {
   store: string;
@@ -42,6 +43,27 @@ export async function POST(req: NextRequest) {
         { error: "email, receiver, address, city and at least one item are required" },
         { status: 400 }
       );
+    }
+
+    // Checkpoint 5 — Server-side checkout policy gate before order creation
+    for (const it of items) {
+      const checkTitle = it.titleFa ? `${it.title} ${it.titleFa}` : it.title;
+      const decision = evaluateOffer({
+        title: checkTitle,
+        priceUsd: it.priceUsd,
+      });
+      if (isBlockedDecision(decision)) {
+        return NextResponse.json(
+          {
+            error:
+              decision.messageFa ??
+              "این کالا به دلیل محدودیت‌های قانونی یا مقررات گمرکی و حمل هوایی، در کاروان قابل سفارش نیست.",
+            code: decision.code,
+            item: it.title,
+          },
+          { status: 422 }
+        );
+      }
     }
 
     const subtotalUsd = Math.round(

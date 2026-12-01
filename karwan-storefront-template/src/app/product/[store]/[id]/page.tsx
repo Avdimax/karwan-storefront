@@ -1,10 +1,23 @@
 // Dynamic PDP — source offer → bilingual card with landed-cost transparency.
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ExternalLink, Package, Plane, ShieldCheck } from "lucide-react";
+import {
+  ArrowLeft,
+  Compass,
+  ExternalLink,
+  Info,
+  Package,
+  Plane,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
 import { getProduct, getRelated, ensureDescriptionFa } from "@/lib/pdp";
 import { getFxQuote } from "@/lib/catalog/fx";
-import { STORE_META, type StoreId } from "@/components/storefront/shared";
+import {
+  CORE_HUB_SUGGESTIONS,
+  STORE_META,
+  type StoreId,
+} from "@/components/storefront/shared";
 import { landedCost } from "@/lib/landed";
 import { fmtToman } from "@/components/storefront/shared";
 import { LandedTable } from "@/components/kit/LandedTable";
@@ -41,6 +54,79 @@ export default async function Pdp({
   if (!STORE_IDS.includes(store as StoreId)) notFound();
   const product = await getProduct(store as StoreId, decodeURIComponent(id));
   if (!product) notFound();
+
+  const policy = product.policyDecision;
+  if (policy.action === "HARD_EXCLUDE" || policy.action === "SOFT_EXCLUDE") {
+    const isHard = policy.action === "HARD_EXCLUDE";
+    const hubs = policy.suggestedHubs ?? CORE_HUB_SUGGESTIONS;
+    return (
+      <div dir="rtl" className="font-fa min-h-[70vh] bg-paper py-12 sm:py-16">
+        <div className="mx-auto max-w-3xl px-4 sm:px-6">
+          <div className="rounded-3xl border border-border bg-card p-6 shadow-sm sm:p-8">
+            <div className="flex items-center gap-3.5">
+              <span
+                className={`inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
+                  isHard
+                    ? "border border-gold/40 bg-ink text-gold-bright"
+                    : "border border-border bg-paper-soft text-ink"
+                }`}
+              >
+                {isHard ? (
+                  <ShieldAlert className="h-6 w-6" aria-hidden="true" />
+                ) : (
+                  <Compass className="h-6 w-6 text-gold" aria-hidden="true" />
+                )}
+              </span>
+              <div>
+                <p className="text-xs font-semibold text-gold">
+                  {isHard ? "محدودیت قانونی و گمرکی" : "خارج از حوزه ارسال هوایی"}
+                </p>
+                <h1 className="mt-1 text-xl font-extrabold text-ink sm:text-2xl">
+                  {policy.titleFa ?? "این کالا قابل سفارش در کاروان نیست"}
+                </h1>
+              </div>
+            </div>
+
+            <p className="mt-4 text-sm leading-7 text-muted-foreground">
+              {policy.messageFa}
+            </p>
+
+            <div className="mt-6 border-t border-border pt-5">
+              <p className="mb-3 text-xs font-bold text-ink">
+                پیشنهادهای تخصصی و قابل ارسال کاروان:
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {hubs.map((hub) => (
+                  <Link
+                    key={hub.href}
+                    href={hub.href}
+                    className="inline-flex min-h-10 items-center rounded-full border border-border bg-paper-soft px-4 py-2 text-xs font-semibold text-ink transition-colors hover:border-gold hover:bg-gold/15"
+                  >
+                    {hub.labelFa}
+                  </Link>
+                ))}
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link
+                href="/"
+                className="inline-flex min-h-11 items-center justify-center rounded-xl bg-ink px-6 py-2.5 text-xs font-bold text-paper transition-colors hover:bg-gold hover:text-ink"
+              >
+                بازگشت به فروشگاه
+              </Link>
+              <Link
+                href="/collections"
+                className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border bg-card px-5 py-2.5 text-xs font-semibold text-ink transition-colors hover:border-gold"
+              >
+                مشاهده دسته‌بندی‌ها
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const [fx, descriptionFa, related] = await Promise.all([
     getFxQuote(),
@@ -98,7 +184,6 @@ export default async function Pdp({
           <Reveal>
             <div className="img-zoom overflow-hidden rounded-2xl border border-border bg-card">
               <div className="aspect-square bg-paper-soft">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={product.image} alt={product.title} className="h-full w-full object-cover" />
               </div>
             </div>
@@ -185,6 +270,18 @@ export default async function Pdp({
                 </div>
               )}
             </div>
+
+            {/* Tier 2 compliance notice */}
+            {policy.action === "ALLOW_WITH_NOTICE" && policy.noticeFa && (
+              <div
+                dir="rtl"
+                role="note"
+                className="font-fa mt-4 flex items-start gap-2.5 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs leading-6 text-amber-900 dark:text-amber-200"
+              >
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+                <span>{policy.noticeFa}</span>
+              </div>
+            )}
 
             {/* CTA */}
             <div className="mt-4">

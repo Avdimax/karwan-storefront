@@ -16,6 +16,7 @@ interface EbayBrowseItem {
   price?: { value?: string; currency?: string };
   condition?: string;
   itemEndDate?: string;
+  adultOnly?: boolean;
   seller?: { username?: string; feedbackPercentage?: string };
 }
 
@@ -70,9 +71,12 @@ async function searchViaBrowseApi(
   limit: number,
   token: string
 ): Promise<RawOffer[]> {
-  const url = `https://api.ebay.com/buy/browse/v1/item_summary/search?q=${encodeURIComponent(
-    q
-  )}&limit=${Math.min(limit, 50)}`;
+  const params = new URLSearchParams({
+    q,
+    limit: String(Math.min(limit, 50)),
+    filter: "buyingOptions:{FIXED_PRICE}",
+  });
+  const url = `https://api.ebay.com/buy/browse/v1/item_summary/search?${params.toString()}`;
   const text = await fetchText(url, {
     timeoutMs: 12000,
     retries: 0,
@@ -82,6 +86,7 @@ async function searchViaBrowseApi(
   const out: RawOffer[] = [];
   for (const it of json.itemSummaries ?? []) {
     if (out.length >= limit) break;
+    if (it.adultOnly) continue;
     const price = toNum(it.price?.value);
     if (!it.title || price === null) continue;
     out.push({

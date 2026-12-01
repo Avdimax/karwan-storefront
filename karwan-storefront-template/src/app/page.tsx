@@ -22,12 +22,18 @@ import { getCarousel } from "@/lib/catalog/carousel";
 import { db } from "@/lib/db";
 import {
   CIRCLE_CATEGORIES,
-  COLLECTIONS,
   HERO_SPOTLIGHTS,
   HOW_IT_WORKS,
   SITE,
   type CircleCategoryIcon,
 } from "@/lib/site";
+import {
+  CAMPAIGN_BENTO_ROW_1,
+  CAMPAIGN_BENTO_ROW_2,
+  QUAD_DISCOVERY_ROW_1,
+  QUAD_DISCOVERY_ROW_2,
+  THEMED_LINEUP_BANDS,
+} from "@/lib/merchandising";
 import { landedCost, landedTotal } from "@/lib/landed";
 import {
   fmtTomanFa,
@@ -41,6 +47,9 @@ import { StoreRail } from "@/components/kit/StoreRail";
 import { SectionHead } from "@/components/kit/SectionHead";
 import { Reveal } from "@/components/kit/Reveal";
 import { NewsletterForm } from "@/components/kit/NewsletterForm";
+import { QuadCategoryGrid } from "@/components/kit/QuadCategoryGrid";
+import { ThemedLineupBand } from "@/components/kit/ThemedLineupBand";
+import { CampaignBentoGrid } from "@/components/kit/CampaignBentoGrid";
 
 export const dynamic = "force-dynamic";
 
@@ -415,12 +424,111 @@ export default async function Home() {
         </div>
       </section>
 
+      {/* ============ STYLE 1 — QUAD DISCOVERY ROW 1 ============ */}
+      <section className="bg-paper py-10">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <SectionHead
+            n="01"
+            title="Popular Categories"
+            titleFa="دسته‌بندی‌های پربازدید جهانی"
+            blurb="مسیرهای سریع تصویری برای دسترسی مستقیم به قطعات کامپیوتر، کتونی اورجینال، دیجیتال و پیشنهادهای زیر ۱۰۰ دلار."
+            right={
+              <Link
+                href="/collections"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-ink transition-colors hover:border-gold"
+              >
+                <span>همه دسته‌بندی‌ها</span>
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            }
+          />
+          <QuadCategoryGrid cards={QUAD_DISCOVERY_ROW_1} />
+        </div>
+      </section>
+
+      {/* ============ STYLE 2 — COLORED LINEUP BANDS 1 & 2 ============ */}
+      <section className="bg-paper pb-10">
+        <div className="mx-auto max-w-7xl space-y-6 px-4 sm:px-6">
+          {THEMED_LINEUP_BANDS[0] && (
+            <ThemedLineupBand band={THEMED_LINEUP_BANDS[0]} usdIrr={fx.usdIrr} />
+          )}
+          {THEMED_LINEUP_BANDS[1] && (
+            <ThemedLineupBand band={THEMED_LINEUP_BANDS[1]} usdIrr={fx.usdIrr} />
+          )}
+        </div>
+      </section>
+
+      {/* ============ STYLE 3 — CAMPAIGN BENTO GRID ============ */}
+      <section className="border-y border-border bg-paper-soft py-12">
+        <div className="mx-auto max-w-7xl space-y-4 px-4 sm:px-6">
+          <SectionHead
+            n="02"
+            title="Featured Campaigns"
+            titleFa="فروش ویژه و ویترین کمپین‌های موضوعی"
+            blurb="مجموعه‌های برگزیده فناوری، صوتی، گیمینگ و خانه مدرن با تخفیف‌های لحظه‌ای و قیمت تمام‌شده تومانی."
+            right={
+              <Link
+                href="/deals"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-ink transition-colors hover:border-gold"
+              >
+                <span>مشاهده همه تخفیف‌ها</span>
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            }
+          />
+          <CampaignBentoGrid cards={CAMPAIGN_BENTO_ROW_1} usdIrr={fx.usdIrr} />
+          <CampaignBentoGrid cards={CAMPAIGN_BENTO_ROW_2} usdIrr={fx.usdIrr} />
+        </div>
+      </section>
+
+      {/* ============ STYLE 1 ROW 2 + STYLE 2 BAND 3 ============ */}
+      <section className="bg-paper py-10">
+        <div className="mx-auto max-w-7xl space-y-8 px-4 sm:px-6">
+          <QuadCategoryGrid cards={QUAD_DISCOVERY_ROW_2} />
+          {THEMED_LINEUP_BANDS[2] && (
+            <ThemedLineupBand band={THEMED_LINEUP_BANDS[2]} usdIrr={fx.usdIrr} />
+          )}
+        </div>
+      </section>
+
+      {/* ============ STORE CAROUSELS ============ */}
+      <section className="border-t border-border bg-paper py-14 sm:py-16">
+        <div className="mx-auto max-w-7xl space-y-12 px-4 sm:px-6">
+          <Reveal>
+            <SectionHead
+              n="03"
+              title="Live from the world stores"
+              titleFa="پیشنهاد زنده فروشگاه‌ها"
+              blurb="پیشنهادهای به‌روز از آمازون، ایبی و علی‌اکسپرس با نمایش قیمت نهایی تومانی و امکان به‌روزرسانی لحظه‌ای."
+              right={
+                <Link
+                  href="/stores"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-ink transition-colors hover:border-gold"
+                >
+                  <span>وضعیت فروشگاه‌ها</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              }
+            />
+          </Reveal>
+          <Reveal>
+            <StoreRail store="amazon" initialPayload={amazon} />
+          </Reveal>
+          <Reveal>
+            <StoreRail store="ebay" initialPayload={ebay} />
+          </Reveal>
+          <Reveal>
+            <StoreRail store="aliexpress" initialPayload={aliexpress} />
+          </Reveal>
+        </div>
+      </section>
+
       {/* ============ DEDICATED VERTICALS PREVIEW BANNER (3 BENTO CARDS) ============ */}
-      <section className="bg-paper py-12 sm:py-14">
+      <section className="border-t border-border bg-paper-soft py-12 sm:py-14">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <Reveal>
             <SectionHead
-              n="01"
+              n="04"
               title="Signature Hubs"
               titleFa="هاب‌های تخصصی کاروان"
               blurb="تجربه خرید متناسب با هر کالا: از محاسبه رجیستری موبایل تا راهنمای سایز کتونی و قطعات سخت‌افزاری."
@@ -506,7 +614,7 @@ export default async function Home() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <Reveal>
             <SectionHead
-              n="02"
+              n="05"
               title="How the caravan works"
               titleFa="کاروان چطور کار می‌کند"
               dark
@@ -539,43 +647,11 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* ============ STORE CAROUSELS ============ */}
-      <section className="bg-paper py-14 sm:py-16">
-        <div className="mx-auto max-w-7xl space-y-12 px-4 sm:px-6">
-          <Reveal>
-            <SectionHead
-              n="03"
-              title="Live from the world stores"
-              titleFa="پیشنهاد زنده فروشگاه‌ها"
-              blurb="پیشنهادهای به‌روز از آمازون، ایبی و علی‌اکسپرس با نمایش قیمت نهایی تومانی و امکان به‌روزرسانی لحظه‌ای."
-              right={
-                <Link
-                  href="/stores"
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-ink transition-colors hover:border-gold"
-                >
-                  <span>وضعیت فروشگاه‌ها</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-              }
-            />
-          </Reveal>
-          <Reveal>
-            <StoreRail store="amazon" initialPayload={amazon} />
-          </Reveal>
-          <Reveal>
-            <StoreRail store="ebay" initialPayload={ebay} />
-          </Reveal>
-          <Reveal>
-            <StoreRail store="aliexpress" initialPayload={aliexpress} />
-          </Reveal>
-        </div>
-      </section>
-
       {/* ============ LANDED PRICE EXPLAINER (dark, bilingual Persian-first) ============ */}
       <section className="border-y border-line-dark bg-ink py-14 sm:py-16">
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-2">
           <Reveal>
-            <p className="text-xs font-semibold text-gold">✳ بخش ۰۴ · شفافیت مالی</p>
+            <p className="text-xs font-semibold text-gold">✳ بخش ۰۶ · شفافیت مالی</p>
             <h2 className="mt-2 text-3xl font-extrabold leading-tight text-paper sm:text-4xl">
               تحویل درب منزل{" "}
               <span className="text-gold-grad">بدون هیچ هزینه پنهان</span>
@@ -666,74 +742,12 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* ============ CURATED COLLECTIONS GRID ============ */}
-      <section className="bg-paper py-14 sm:py-16">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <Reveal>
-            <SectionHead
-              n="05"
-              title="Collections"
-              titleFa="کلکسیون‌های منتخب"
-              blurb="دسترسی سریع به محبوب‌ترین دسته‌بندی‌های جهانی با قیمت به‌روز و شفاف تومانی."
-              right={
-                <Link
-                  href="/collections"
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-ink transition-colors hover:border-gold"
-                >
-                  <span>همه دسته‌بندی‌ها</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-              }
-            />
-          </Reveal>
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-            {COLLECTIONS.map((c, i) => (
-              <Reveal key={c.slug} delay={(i % 4) * 60}>
-                <Link
-                  href={`/collections/${c.slug}`}
-                  className="group flex h-full flex-col rounded-2xl border border-border bg-card p-5 transition-all hover:-translate-y-0.5 hover:border-ink/40 hover:shadow-[0_10px_36px_-14px_rgba(10,10,11,0.3)]"
-                >
-                  <div className="flex items-center justify-between">
-                    <span
-                      className="text-2xl"
-                      style={{ color: c.accent ?? "#c9a24b" }}
-                      aria-hidden="true"
-                    >
-                      {c.glyph}
-                    </span>
-                    <span
-                      dir="ltr"
-                      className="font-mono2 text-[10px] tracking-widest uppercase text-muted-foreground"
-                    >
-                      {c.title}
-                    </span>
-                  </div>
-                  <h3 className="mt-4 text-base font-bold text-ink group-hover:text-gold transition-colors">
-                    {c.titleFa}
-                  </h3>
-                  <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-muted-foreground">
-                    {c.blurbFa ?? c.blurb}
-                  </p>
-                  <span className="mt-auto inline-flex items-center gap-1 pt-4 text-xs font-semibold text-gold">
-                    <span>مشاهده</span>
-                    <ArrowLeft
-                      className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-0.5"
-                      aria-hidden="true"
-                    />
-                  </span>
-                </Link>
-              </Reveal>
-            ))}
-          </div>
-        </div>
-      </section>
-
       {/* ============ JOURNAL TEASER ============ */}
       <section className="bg-paper-soft py-14 sm:py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <Reveal>
             <SectionHead
-              n="06"
+              n="07"
               title="From the journal"
               titleFa="مجله خرید کاروان"
               blurb="راهنمای عملی خرید بین‌المللی برای کاربران ایرانی — قوانین گمرک، انتخاب سایز و مقایسه فروشگاه‌ها."

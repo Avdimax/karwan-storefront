@@ -12,6 +12,12 @@ import {
 import { amazonAdapter } from "./adapters/amazon";
 import { ebayAdapter } from "./adapters/ebay";
 import { aliexpressAdapter } from "./adapters/aliexpress";
+import {
+  evaluateOffer,
+  evaluateQuery,
+  isBlockedDecision,
+  type PolicyDecision,
+} from "./guardrail";
 import type {
   ClassifiedQuery,
   RawOffer,
@@ -288,6 +294,7 @@ export interface SmartSearchOutput {
   totalMs: number;
   warnings: string[];
   logId: number | null;
+  blocked?: PolicyDecision;
 }
 
 export async function runSmartSearch(
@@ -304,6 +311,56 @@ export async function runSmartSearch(
     warnings.push("Query produced empty keywords — falling back to raw input");
   }
 
+  // Checkpoint 1 — Pre-search policy gate (zero scraping, caching, or LLM calls)
+  const queryDecision = evaluateQuery(classified.raw, classified.normalized);
+  if (isBlockedDecision(queryDecision)) {
+    const fx = await getFxQuote();
+    const totalMs = Date.now() - t0;
+    let logId: number | null = null;
+    try {
+      const log = await db.searchLog.create({
+        data: {
+          queryRaw: classified.raw,
+          queryType: classified.type,
+          language: classified.language,
+          normalized: classified.normalized,
+          keywordsUsed: classified.keywords.join(" "),
+          category: classified.category ?? null,
+          totalMs,
+          resultsRaw: 0,
+          resultsUnique: 0,
+          duplicatesMerged: 0,
+          storesJson: JSON.stringify([]),
+          metaJson: JSON.stringify({
+            policyAction: queryDecision.action,
+            policyCode: queryDecision.code,
+            fx: { usdIrr: fx.usdIrr, source: fx.source },
+            notes: classified.notes,
+            warnings,
+          }),
+        },
+      });
+      logId = log.id;
+    } catch (err) {
+      warnings.push("SearchLog persistence failed: " + (err instanceof Error ? err.message : err));
+    }
+
+    return {
+      classified,
+      stores: [],
+      items: [],
+      fx,
+      translation: { hits: 0, misses: 0, engine: "policy-blocked", ms: 0 },
+      rawCount: 0,
+      uniqueCount: 0,
+      duplicatesMerged: 0,
+      totalMs,
+      warnings,
+      logId,
+      blocked: queryDecision,
+    };
+  }
+
   // fan-out (each adapter never throws; returns SIM on failure)
   const adapters = [amazonAdapter, ebayAdapter, aliexpressAdapter].filter(
     (a) => !storeFilter || storeFilter.includes(a.id)
@@ -312,8 +369,33 @@ export async function runSmartSearch(
     adapters.map((a) => a.search(classified.normalized, { limit }))
   );
 
-  const raw: RawOffer[] = stores.flatMap((s) => s.items);
-  // best-effort persistence of offers into the PDP product cache
+  // Checkpoint 3 — Post-fetch offer scrubber (BEFORE cache upsert, dedup, rank, translate)
+  const allRaw: RawOffer[] = stores.flatMap((s) => s.items);
+  const policyNoticeByKey = new Map<string, string>();
+  const raw: RawOffer[] = [];
+  let scrubbedCount = 0;
+
+  for (const o of allRaw) {
+    const decision = evaluateOffer({
+      title: o.title,
+      url: o.url,
+      category: classified.category ?? null,
+      priceUsd: o.priceUsd,
+    });
+    if (isBlockedDecision(decision)) {
+      scrubbedCount++;
+      continue;
+    }
+    raw.push(o);
+    if (decision.action === "ALLOW_WITH_NOTICE" && decision.noticeFa) {
+      policyNoticeByKey.set(`${o.store}:${o.externalId}`, decision.noticeFa);
+    }
+  }
+  if (scrubbedCount > 0) {
+    warnings.push(`${scrubbedCount} restricted offers removed by policy guardrail`);
+  }
+
+  // best-effort persistence of compliant offers into the PDP product cache
   upsertProductCache(raw, classified.category);
   let { unique, duplicatesMerged } = dedup(raw);
 
@@ -344,24 +426,28 @@ export async function runSmartSearch(
   const top = ranked.slice(0, translateTop);
   const translation = await translateTitles(top.map((t) => t.title));
 
-  const items: UnifiedItem[] = top.map((t, i) => ({
-    rank: i + 1,
-    store: t.store,
-    mode: stores.find((s) => s.store === t.store)?.mode ?? "LIVE",
-    externalId: t.externalId,
-    title: t.title,
-    titleFa: translation.map.get(t.title) ?? null,
-    url: t.url,
-    image: t.image,
-    priceUsd: t.priceUsd,
-    priceIrr: t.priceUsd !== null ? usdToIrr(t.priceUsd, fx.usdIrr) : null,
-    rating: t.rating,
-    reviews: t.reviews,
-    soldCount: t.soldCount ?? null,
-    sponsored: t.sponsored ?? false,
-    matchScore: t.matchScore,
-    duplicateCount: Math.max(t.dupCount ?? 1, 1),
-  }));
+  const items: UnifiedItem[] = top.map((t, i) => {
+    const policyNoticeFa = policyNoticeByKey.get(`${t.store}:${t.externalId}`);
+    return {
+      rank: i + 1,
+      store: t.store,
+      mode: stores.find((s) => s.store === t.store)?.mode ?? "LIVE",
+      externalId: t.externalId,
+      title: t.title,
+      titleFa: translation.map.get(t.title) ?? null,
+      url: t.url,
+      image: t.image,
+      priceUsd: t.priceUsd,
+      priceIrr: t.priceUsd !== null ? usdToIrr(t.priceUsd, fx.usdIrr) : null,
+      rating: t.rating,
+      reviews: t.reviews,
+      soldCount: t.soldCount ?? null,
+      sponsored: t.sponsored ?? false,
+      matchScore: t.matchScore,
+      duplicateCount: Math.max(t.dupCount ?? 1, 1),
+      ...(policyNoticeFa ? { policyNoticeFa } : {}),
+    };
+  });
 
   const totalMs = Date.now() - t0;
 
@@ -387,6 +473,9 @@ export async function runSmartSearch(
           }))
         ),
         metaJson: JSON.stringify({
+          policyAction: queryDecision.action,
+          policyCode: queryDecision.code,
+          policyScrubbed: scrubbedCount,
           fx: { usdIrr: fx.usdIrr, source: fx.source },
           translation: { hits: translation.hits, misses: translation.misses, engine: translation.engine },
           rankingWeights: RANKING_WEIGHTS,
