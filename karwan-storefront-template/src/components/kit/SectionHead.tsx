@@ -26,45 +26,13 @@ export function SectionHead({
   const titleIsFa = isPersianText(title);
 
   return (
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0 max-w-2xl">
-        {/* Refined luxury editorial eyebrow (replaces robotic "01 / SECTION") */}
-        {titleFa ? (
-          <div className="mb-2 inline-flex items-center gap-2.5">
-            <span
-              aria-hidden="true"
-              className="h-[2px] w-6 rounded-full bg-gold"
-            />
-            <span
-              dir={titleIsFa ? "rtl" : "ltr"}
-              lang={titleIsFa ? "fa" : "en"}
-              className={
-                titleIsFa
-                  ? `font-fa text-xs font-semibold ${
-                      dark ? "text-gold-bright" : "text-gold"
-                    }`
-                  : `ltr-inline font-mono2 text-[0.6875rem] font-semibold tracking-[0.16em] uppercase ${
-                      dark ? "text-gold-bright" : "text-gold"
-                    }`
-              }
-            >
-              {title}
-            </span>
-          </div>
-        ) : (
-          <div className="mb-2 inline-flex items-center gap-2">
-            <span
-              aria-hidden="true"
-              className="h-[2px] w-6 rounded-full bg-gold"
-            />
-          </div>
-        )}
-
         {/* Primary Persian Display Heading (or graceful fallback to title) */}
         {titleFa ? (
           <h2
             dir="rtl"
-            className={`font-fa text-balance text-2xl leading-snug font-extrabold tracking-tight sm:text-3xl lg:text-[2.125rem] ${
+            className={`font-fa text-balance text-xl leading-snug font-extrabold sm:text-2xl ${
               dark ? "text-paper" : "text-ink"
             }`}
           >

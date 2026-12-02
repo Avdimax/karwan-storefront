@@ -1,18 +1,19 @@
 // Persian translation service for product titles.
-// Strategy: permanent SQLite cache -> z-ai LLM (batched) -> dictionary fallback.
+// Strategy: permanent SQLite cache -> LLM translator (batched) (absent when unavailable; no dictionary substitution).
 import { createHash } from "crypto";
 import { db } from "@/lib/db";
-import { dictionaryTranslate } from "./lexicon";
+import { getTranslator } from "@/lib/llm";
 
 export interface TranslationOutcome {
   map: Map<string, string>; // english title -> persian title
   hits: number; // served from cache
   misses: number; // required live translation
-  engine: string; // zai-llm | fallback-dict | mixed
+  engine: string; // claude | cache | none
   ms: number;
 }
 
 const BATCH_LIMIT = 24;
+let warnedDisabled = false;
 
 function hashOf(source: string): string {
   return createHash("sha1").update(source).digest("hex");
@@ -38,7 +39,7 @@ export async function translateTitles(titles: string[]): Promise<TranslationOutc
   );
   const pending: string[] = [];
   for (const { t, row } of cachePairs) {
-    if (row) {
+    if (row && row.engine !== "fallback-dict" && row.target.trim().length > 0) {
       map.set(t, row.target);
       hits++;
     } else {
@@ -46,91 +47,47 @@ export async function translateTitles(titles: string[]): Promise<TranslationOutc
     }
   }
 
-  // 2) live batch translation via z-ai LLM
+  // 2) live batch translation via LLM translator
   const batch = pending.slice(0, BATCH_LIMIT);
+  let engineName = "";
   if (batch.length > 0) {
-    const results = await llmTranslateBatch(batch);
-    for (const [en, fa] of results) {
+    const translator = getTranslator();
+    if (translator.name === "none") {
+      if (!warnedDisabled) {
+        warnedDisabled = true;
+        console.warn("translate: translation disabled: no ANTHROPIC_API_KEY");
+      }
+    }
+    const results = translator.name === "none" ? new Map<string, string>() : await translator.translateTitles(batch);
+    for (const en of batch) {
+      const fa = results.get(en);
       if (fa && fa.trim().length > 0) {
         map.set(en, fa.trim());
         usedLlm = true;
-        // persist permanently
+        engineName = translator.name;
         try {
           await db.translationCache.create({
-            data: {
-              hash: hashOf(en),
-              source: en,
-              target: fa.trim(),
-              engine: "zai-llm",
-            },
+            data: { hash: hashOf(en), source: en, target: fa.trim(), engine: translator.name },
           });
         } catch {
           // concurrent write race — non-fatal
         }
-      } else {
-        map.set(en, dictionaryTranslate(en));
       }
+      // else: leave absent so callers show the English title
     }
     misses += batch.length;
   }
 
-  // 3) dictionary fallback for anything still missing (overflow beyond batch limit)
-  for (const en of pending.slice(BATCH_LIMIT)) {
-    map.set(en, dictionaryTranslate(en));
-    misses++;
-  }
+  // 3) overflow beyond batch limit stays untranslated (no dictionary word-substitution)
+  misses += pending.slice(BATCH_LIMIT).length;
 
   const engine = usedLlm
     ? misses > 0 && hits > 0
-      ? "zai-llm+cache"
-      : "zai-llm"
+      ? `${engineName}+cache`
+      : engineName
     : hits > 0
       ? "cache"
-      : "fallback-dict";
+      : "none";
 
   return { map, hits, misses, engine, ms: Date.now() - t0 };
-}
-
-/**
- * One LLM call for the whole batch. Returns [english, persian] pairs.
- * On failure returns [] and callers fall back to the dictionary.
- */
-async function llmTranslateBatch(titles: string[]): Promise<Array<[string, string]>> {
-  try {
-    const ZAI = (await import("z-ai-web-dev-sdk")).default;
-    const zai = await ZAI.create();
-
-    const numbered = titles.map((t, i) => `${i + 1}. ${t}`).join("\n");
-    const prompt = `Translate each e-commerce product title below into natural Persian (Farsi), as used in Iranian online shops.
-Rules:
-- Keep brand names and model numbers in Latin letters (e.g. Apple AirPods Pro 2, Samsung Galaxy S24).
-- Keep it concise; do not add explanations.
-- Output ONLY a JSON object mapping each number to the Persian translation. Example: {"1": "ترجمه", "2": "ترجمه"}
-
-Titles:
-${numbered}`;
-
-    const completion = await zai.chat.completions.create({
-      messages: [{ role: "user", content: prompt }],
-      thinking: { type: "disabled" },
-    });
-    const content = completion.choices[0]?.message?.content ?? "";
-    const jsonStart = content.indexOf("{");
-    const jsonEnd = content.lastIndexOf("}");
-    if (jsonStart < 0 || jsonEnd <= jsonStart) return [];
-
-    const parsed = JSON.parse(content.slice(jsonStart, jsonEnd + 1)) as Record<
-      string,
-      string
-    >;
-    const out: Array<[string, string]> = [];
-    titles.forEach((t, i) => {
-      const fa = parsed[String(i + 1)];
-      if (typeof fa === "string" && fa.length > 0) out.push([t, fa]);
-    });
-    return out;
-  } catch (err) {
-    console.error("translate: llm batch failed:", err instanceof Error ? err.message : err);
-    return [];
-  }
 }

@@ -252,18 +252,16 @@ export function CategoryMegaMenu({ locale = "fa" }: CategoryMegaMenuProps) {
             type="button"
             onClick={handleTriggerClick}
             aria-expanded={open}
-            className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-sm font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${
-              open
-                ? "border-ink bg-ink text-paper shadow-sm"
-                : "border-border bg-card text-ink hover:border-gold hover:bg-paper-soft"
+            className={`inline-flex h-9 items-center gap-2 rounded-md px-2.5 text-sm font-bold text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${
+              open ? "bg-white/15" : "hover:bg-white/10"
             }`}
           >
             <LayoutGrid
-              className={`h-4 w-4 shrink-0 ${open ? "text-gold" : "text-gold"}`}
+              className="h-4 w-4 shrink-0 text-gold-bright"
               aria-hidden="true"
             />
             <span className="whitespace-nowrap">
-              {isFa ? "دسته‌بندی کالاها" : "All Categories"}
+              {isFa ? "همه دسته‌ها" : "All categories"}
             </span>
             <ChevronDown
               className={`h-3.5 w-3.5 shrink-0 opacity-70 transition-transform duration-200 ${

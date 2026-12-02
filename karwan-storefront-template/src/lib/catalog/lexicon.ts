@@ -3,6 +3,18 @@
 
 /** Persian -> English shopping term map (tokens and bigrams). */
 export const FA_EN_LEXICON: Record<string, string> = {
+  // v3 additions (common shopper words that previously leaked untranslated to stores)
+  "مکانیکی": "mechanical",
+  "مکانیکال": "mechanical",
+  "جدید": "new",
+  "مدل": "",
+  "کتونی": "sneakers",
+  "رانینگ": "running",
+  "مچ‌بند": "fitness band",
+  "مچ بند": "fitness band",
+  "گرافیک": "graphics card",
+  "اس اس دی": "ssd",
+  "دسته": "controller",
   // categories
   "گوشی": "phone",
   "گوشی موبایل": "mobile phone",
@@ -116,14 +128,20 @@ export function translateQueryFaToEn(raw: string): string {
 
   // extract "under N" price intent before lexicon mapping
   // (handled separately by engine; here we strip currency words)
-  text = text.replace(/\b(تومان|دلار|ریال|تومن)\b/g, " ");
+  // NB: \b does not work around Persian letters, so use explicit letter look-arounds.
+  const FA = "\u0600-\u06FF\u200c";
+  text = text.replace(new RegExp(`(?<![${FA}])(تومان|تومن|دلار|ریال)(?![${FA}])`, "g"), " ");
+  // drop the price phrase itself ("زیر 50", "تا 2000000") — the engine parses the cap from the raw query
+  text = text.replace(new RegExp(`(?<![${FA}])(زیر|تا|حداکثر|کمتر از)\\s*\\$?\\d[\\d,.]*`, "g"), " ");
 
   const entries = Object.entries(FA_EN_LEXICON).sort(
     (a, b) => b[0].length - a[0].length
   );
   for (const [fa, en] of entries) {
-    if (text.includes(fa)) {
-      text = text.split(fa).join(` ${en} `);
+    // whole-word match only, so "دل" (Dell) never fires inside "مدل" or "دلار"
+    const re = new RegExp(`(^|[^${FA}])${fa.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![${FA}])`, "g");
+    if (re.test(text)) {
+      text = text.replace(re, (_m, pre: string) => `${pre} ${en} `);
     }
   }
   return text.replace(/\s+/g, " ").trim().toLowerCase();
