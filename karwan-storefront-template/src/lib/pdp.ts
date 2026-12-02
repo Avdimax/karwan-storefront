@@ -1,5 +1,6 @@
 // ProductCache persistence + PDP lookup with adapter fallback.
 import { db } from "@/lib/db";
+import { getTranslator } from "@/lib/llm";
 import {
   evaluateOffer,
   isBlockedDecision,
@@ -148,7 +149,9 @@ export async function getProduct(
     store === "amazon" ? amazonAdapter : store === "ebay" ? ebayAdapter : aliexpressAdapter;
 
   const result = await adapter.search(id, { limit: 8 });
-  const hit = result.items.find((it) => it.externalId === id) ?? result.items[0] ?? null;
+  // Only an exact, live match is acceptable — never substitute a different or simulated product.
+  if (result.mode !== "LIVE") return null;
+  const hit = result.items.find((it) => it.externalId === id) ?? null;
   if (!hit) return null;
 
   // Checkpoint 4 — Evaluate offer policy BEFORE caching so restricted direct URLs return Policy UI cleanly
@@ -220,41 +223,55 @@ export async function getProduct(
 }
 
 /** Related products for PDP — same store, same category, most-recently-seen (policy-filtered). */
+const RELATED_STOP = new Set([
+  "with", "for", "and", "the", "new", "pro", "max", "mini", "plus", "black", "white", "pack", "inch",
+  "compatible", "version", "edition", "original", "2024", "2025", "2026", "free", "shipping", "wireless",
+]);
+
+function titleTokens(title: string | null | undefined): Set<string> {
+  return new Set(
+    (title ?? "")
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 3 && !RELATED_STOP.has(w) && !/^\d+$/.test(w))
+  );
+}
+
+/**
+ * "Related" = live-cached items from the same store whose titles share real keywords with this one
+ * (e.g. other NVMe SSDs for an SSD). Never pads with unrelated items: an empty list hides the row.
+ */
 export async function getRelated(
   store: StoreId,
   excludeId: string,
-  category: string | null,
-  n = 4
+  title: string,
+  n = 12
 ): Promise<PdpProduct[]> {
+  const base = titleTokens(title);
+  if (base.size === 0) return [];
   const rows = await db.productCache.findMany({
     where: {
       store,
       externalId: { not: excludeId },
-      ...(category ? { category } : {}),
+      NOT: { externalId: { startsWith: "KRW-" } },
+      priceUsd: { gt: 0 },
+      image: { startsWith: "https://" },
     },
     orderBy: { lastSeenAt: "desc" },
-    take: n * 2,
+    take: 400,
   });
-  const allowedPrimary = rows
-    .map(rowToPdp)
-    .filter((p) => !isBlockedDecision(p.policyDecision));
-  if (allowedPrimary.length >= n) return allowedPrimary.slice(0, n);
-
-  const fill = await db.productCache.findMany({
-    where: { store, externalId: { not: excludeId } },
-    orderBy: { lastSeenAt: "desc" },
-    take: n * 2,
-  });
-  const allowedFill = fill
-    .map(rowToPdp)
-    .filter((p) => !isBlockedDecision(p.policyDecision));
-  const seen = new Set(allowedPrimary.map((p) => p.externalId));
-  return [
-    ...allowedPrimary,
-    ...allowedFill.filter((p) =>
-      seen.has(p.externalId) ? false : (seen.add(p.externalId), true)
-    ),
-  ].slice(0, n);
+  return rows
+    .map((r) => {
+      const t = titleTokens(r.title);
+      let shared = 0;
+      for (const w of t) if (base.has(w)) shared++;
+      return { r, shared };
+    })
+    .filter((x) => x.shared >= 2)
+    .sort((a, b) => b.shared - a.shared)
+    .map((x) => rowToPdp(x.r))
+    .filter((p) => !isBlockedDecision(p.policyDecision))
+    .slice(0, n);
 }
 
 /**
@@ -265,7 +282,8 @@ export async function ensureDescriptionFa(product: PdpProduct): Promise<string> 
   if (isBlockedDecision(product.policyDecision)) {
     return product.policyDecision.messageFa ?? "";
   }
-  if (product.descriptionFa && product.descriptionFa.length > 0) {
+  // Older fallback text embedded the English title inside Persian prose (broken bidi) — regenerate it.
+  if (product.descriptionFa && product.descriptionFa.length > 0 && !product.descriptionFa.includes(product.title)) {
     return product.descriptionFa;
   }
   const facts: string[] = [];
@@ -276,26 +294,12 @@ export async function ensureDescriptionFa(product: PdpProduct): Promise<string> 
 
   let fa = "";
   try {
-    const ZAI = (await import("z-ai-web-dev-sdk")).default;
-    const zai = await ZAI.create();
-    const completion = await zai.chat.completions.create({
-      messages: [
-        {
-          role: "user",
-          content: `You write concise product descriptions in Persian (Farsi) for an Iranian cross-border shop.
-Product: "${product.title}"
-${facts.length ? facts.join("; ") : ""}
-Write 2 short sentences (max 40 words) describing what the product is and why it is worth importing. No marketing fluff, no Latin transliteration of common words, keep brand/model names in Latin letters. Output only the Persian text.`,
-        },
-      ],
-      thinking: { type: "disabled" },
-    });
-    fa = (completion.choices[0]?.message?.content ?? "").trim();
+    fa = ((await getTranslator().describeProduct({ title: product.title, facts })) ?? "").trim();
   } catch {
     fa = "";
   }
   if (!fa) {
-    fa = `${product.titleFa ?? product.title} — این کالا از ${storeFaName(product.store)} با ارسال هوایی از هاب اروپا به ایران می‌رسد. قیمت نهایی شامل کرایه بین‌المللی، عوارض گمرکی و کارمزد خدمت است و پیش از پرداخت به تومان نمایش داده می‌شود.`;
+    fa = `این کالا مستقیم از ${storeFaName(product.store)} خریداری می‌شود و با ارسال هوایی از هاب اروپا به ایران می‌رسد. قیمت نهایی شامل کرایه بین‌المللی، عوارض گمرکی و کارمزد خدمت است و پیش از پرداخت به تومان نمایش داده می‌شود.`;
   }
   try {
     await db.productCache.update({

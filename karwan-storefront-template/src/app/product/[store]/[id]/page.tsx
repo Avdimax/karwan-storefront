@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  ArrowLeft,
+  ChevronLeft,
   Compass,
   ExternalLink,
   Info,
@@ -19,12 +19,12 @@ import {
   type StoreId,
 } from "@/components/storefront/shared";
 import { landedCost } from "@/lib/landed";
-import { fmtToman } from "@/components/storefront/shared";
+import { fmtTomanFa, fmtUsdClean, toPersianDigits } from "@/components/storefront/shared";
 import { LandedTable } from "@/components/kit/LandedTable";
 import { AddToCart } from "@/components/kit/AddToCart";
-import { Stars } from "@/components/kit/Stars";
-import { ProductCard } from "@/components/kit/ProductCard";
-import { Reveal } from "@/components/kit/Reveal";
+import { Carousel } from "@/components/kit/Carousel";
+import { ProductTile } from "@/components/kit/ProductTile";
+import { JsonLd } from "@/components/kit/JsonLd";
 
 export const dynamic = "force-dynamic";
 
@@ -36,12 +36,12 @@ export async function generateMetadata({
   params: Promise<{ store: string; id: string }>;
 }) {
   const { store, id } = await params;
-  if (!STORE_IDS.includes(store as StoreId)) return { title: "Product" };
+  if (!STORE_IDS.includes(store as StoreId)) return { title: "کالا" };
   const p = await getProduct(store as StoreId, decodeURIComponent(id));
-  if (!p) return { title: "Product not found" };
+  if (!p) return { title: "کالا پیدا نشد" };
   return {
-    title: p.title.slice(0, 80),
-    description: `Import ${p.title.slice(0, 100)} from ${STORE_META[p.store].label} via KARWAN — dual USD/IRR pricing and full landed-cost breakdown.`,
+    title: (p.titleFa ?? p.title).slice(0, 80),
+    description: `خرید ${p.title.slice(0, 100)} از ${STORE_META[p.store].fa} با کاروان — قیمت تمام‌شده‌ی تومانی تا درِ خانه.`,
   };
 }
 
@@ -131,7 +131,7 @@ export default async function Pdp({
   const [fx, descriptionFa, related] = await Promise.all([
     getFxQuote(),
     ensureDescriptionFa(product),
-    getRelated(product.store, product.externalId, product.category, 4),
+    getRelated(product.store, product.externalId, product.title, 12),
   ]);
 
   // translated title — serve from TranslationCache if the engine already saw it
@@ -139,250 +139,253 @@ export default async function Pdp({
   if (!titleFa) {
     const { translateTitles } = await import("@/lib/catalog/translate");
     const t = await translateTitles([product.title]);
-    titleFa = t.map.get(product.title) ?? null;
+    const hit = t.map.get(product.title) ?? null;
+    titleFa = hit && hit !== product.title ? hit : null;
   }
 
   const meta = STORE_META[product.store];
-  const irr = product.priceUsd !== null ? product.priceUsd * fx.usdIrr : null;
   const landed = product.priceUsd !== null ? landedCost(product.priceUsd) : null;
+  const landedToman = landed ? landed.total * fx.usdIrr : null;
 
-  let specs: Array<{ k: string; v: string }> = product.specs;
-  if (specs.length === 0) {
-    specs = [
-      { k: "Source store", v: meta.label },
-      { k: "Store ID", v: product.externalId },
-      ...(product.rating !== null ? [{ k: "Source rating", v: `${product.rating.toFixed(1)} / 5` }] : []),
-      ...(product.reviews !== null ? [{ k: "Reviews", v: product.reviews.toLocaleString("en-US") }] : []),
-      ...(product.soldCount ? [{ k: "Sold", v: product.soldCount }] : []),
-      ...(product.category ? [{ k: "Category", v: product.category }] : []),
-      { k: "First seen", v: new Date(product.lastSeenAt).toLocaleDateString("en-US") },
-    ];
-  }
+  const specs: Array<{ k: string; v: string; ltr?: boolean }> =
+    product.specs.length > 0
+      ? product.specs.map((s) => ({ ...s, ltr: true }))
+      : [
+          { k: "فروشگاه مبدأ", v: `${meta.fa} (${meta.label})` },
+          { k: "شناسه کالا در فروشگاه", v: product.externalId, ltr: true },
+          ...(product.rating !== null ? [{ k: "امتیاز در فروشگاه", v: `${toPersianDigits(product.rating.toFixed(1))} از ۵` }] : []),
+          ...(product.reviews !== null ? [{ k: "تعداد نظرها", v: toPersianDigits(product.reviews.toLocaleString("en-US")) }] : []),
+          ...(product.soldCount ? [{ k: "فروش", v: product.soldCount, ltr: true }] : []),
+          { k: "آخرین بررسی قیمت", v: new Date(product.lastSeenAt).toLocaleDateString("fa-IR") },
+        ];
 
   return (
-    <div className="min-h-[70vh]">
+    <div className="min-h-[70vh] bg-paper pb-12">
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@graph": [
+            {
+              "@type": "Product",
+              name: titleFa ?? product.title,
+              description: product.title,
+              image: product.image,
+              sku: product.externalId,
+              url: `${process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"}/product/${product.store}/${encodeURIComponent(product.externalId)}`,
+              ...(product.rating !== null && product.reviews !== null
+                ? {
+                    aggregateRating: {
+                      "@type": "AggregateRating",
+                      ratingValue: product.rating,
+                      reviewCount: product.reviews,
+                    },
+                  }
+                : {}),
+              ...(landedToman !== null
+                ? {
+                    offers: {
+                      "@type": "Offer",
+                      priceCurrency: "IRR",
+                      price: Math.round(landedToman * 10),
+                      availability: "https://schema.org/InStock",
+                      url: `${process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"}/product/${product.store}/${encodeURIComponent(product.externalId)}`,
+                    },
+                  }
+                : {}),
+            },
+            {
+              "@type": "BreadcrumbList",
+              itemListElement: [
+                {
+                  "@type": "ListItem",
+                  position: 1,
+                  name: "خانه",
+                  item: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
+                },
+                {
+                  "@type": "ListItem",
+                  position: 2,
+                  name: meta.fa,
+                  item: `${process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"}/search?q=&stores=${product.store}`,
+                },
+                {
+                  "@type": "ListItem",
+                  position: 3,
+                  name: titleFa ?? product.title,
+                  item: `${process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"}/product/${product.store}/${encodeURIComponent(product.externalId)}`,
+                },
+              ],
+            },
+          ],
+        }}
+      />
       {/* breadcrumb */}
-      <div className="border-b border-border bg-paper-soft/60">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-4 py-3 font-mono2 text-[10px] tracking-widest uppercase text-muted-foreground sm:px-6">
-          <Link href="/" className="inline-flex items-center gap-1 hover:text-ink">
-            <ArrowLeft className="h-3 w-3" aria-hidden /> home
-          </Link>
-          <span className="text-border">/</span>
-          <Link href="/stores" className="hover:text-ink">stores</Link>
-          <span className="text-border">/</span>
-          <span className="inline-flex items-center gap-1.5 text-ink">
-            <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} aria-hidden /> {meta.label}
-          </span>
-          <span className="text-border">/</span>
-          <span className="text-gold">{product.externalId.slice(0, 14)}</span>
-        </div>
-      </div>
+      <nav aria-label="مسیر" className="mx-auto max-w-[1500px] px-4 pt-4 text-[12px] text-muted-foreground sm:px-6">
+        <ol className="flex flex-wrap items-center gap-1.5">
+          <li><Link href="/" className="hover:text-turquoise hover:underline">خانه</Link></li>
+          <li aria-hidden="true"><ChevronLeft className="h-3 w-3 ltr:rotate-180" /></li>
+          <li><Link href={`/search?q=&stores=${product.store}`} className="hover:text-turquoise hover:underline">{meta.fa}</Link></li>
+          <li aria-hidden="true"><ChevronLeft className="h-3 w-3 ltr:rotate-180" /></li>
+          <li className="max-w-[40ch] truncate text-ink/80" dir="auto">{titleFa ?? product.title}</li>
+        </ol>
+      </nav>
 
-      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
-        <div className="grid gap-10 lg:grid-cols-2">
+      <div className="mx-auto mt-4 max-w-[1500px] px-3 sm:px-6">
+        <div className="grid grid-cols-1 gap-6 rounded-xl bg-white p-4 sm:p-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1.2fr)_300px] lg:gap-8">
           {/* ============ gallery ============ */}
-          <Reveal>
-            <div className="img-zoom overflow-hidden rounded-2xl border border-border bg-card">
-              <div className="aspect-square bg-paper-soft">
-                <img src={product.image} alt={product.title} className="h-full w-full object-cover" />
-              </div>
+          <div className="lg:sticky lg:top-4 lg:self-start">
+            <div className="flex aspect-square items-center justify-center rounded-lg bg-[#f6f7f9] p-6">
+              <img
+                src={product.image}
+                alt={product.title}
+                className="max-h-full max-w-full object-contain mix-blend-multiply"
+              />
             </div>
-            <div className="mt-3 grid grid-cols-4 gap-3">
-              {[
-                { icon: <Plane className="h-4 w-4" aria-hidden />, t: "Air freight", d: "7–12 days door-to-door" },
-                { icon: <ShieldCheck className="h-4 w-4" aria-hidden />, t: "Rate frozen", d: "at checkout" },
-                { icon: <Package className="h-4 w-4" aria-hidden />, t: "Consolidated", d: "offshore hub (DE)" },
-              ].map((f) => (
-                <div key={f.t} className="rounded-xl border border-border bg-card p-3 text-center">
-                  <span className="mx-auto flex h-8 w-8 items-center justify-center rounded-full bg-ink text-gold">
-                    {f.icon}
-                  </span>
-                  <p className="mt-2 text-xs font-semibold text-ink">{f.t}</p>
-                  <p className="text-[10px] leading-3 text-muted-foreground">{f.d}</p>
-                </div>
-              ))}
-            </div>
-          </Reveal>
+          </div>
 
           {/* ============ info column ============ */}
-          <Reveal delay={80}>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold ${meta.badge}`}>
-                <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} aria-hidden />
-                {meta.label} <span className="font-fa text-muted-foreground">{meta.fa}</span>
-              </span>
-              {product.category && (
-                <span className="rounded-lg bg-paper-soft px-2.5 py-1 font-mono2 text-[10px] tracking-widest uppercase text-muted-foreground">
-                  {product.category}
-                </span>
-              )}
-              <span className="rounded-lg bg-paper-soft px-2.5 py-1 font-mono2 text-[10px] tracking-widest text-muted-foreground">
-                SEEN ×{product.seenCount}
-              </span>
-            </div>
+          <div className="min-w-0">
+            <a
+              href={product.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-turquoise hover:underline"
+            >
+              <span className={`h-2 w-2 rounded-full ${meta.dot}`} aria-hidden="true" />
+              مشاهده‌ی همین کالا در {meta.fa}
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
 
-            <h1 className="font-display mt-4 text-2xl leading-tight font-bold text-ink sm:text-3xl">
-              {product.title}
+            <h1 className="mt-2 text-xl font-extrabold leading-9 text-ink sm:text-2xl" dir={titleFa ? "rtl" : "ltr"}>
+              {titleFa ?? product.title}
             </h1>
             {titleFa && (
-              <p dir="rtl" className="font-fa mt-2 text-lg leading-relaxed text-ink/80">
-                {titleFa}
+              <p dir="ltr" className="mt-1 text-sm leading-6 text-muted-foreground">
+                {product.title}
               </p>
             )}
 
-            <div className="mt-3 flex flex-wrap items-center gap-4">
-              <Stars rating={product.rating} reviews={product.reviews} className="text-sm" />
-              {product.soldCount && (
-                <span className="text-xs text-muted-foreground">{product.soldCount}</span>
-              )}
-              <a
-                href={product.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs text-gold hover:underline"
-              >
-                view on {meta.label} <ExternalLink className="h-3 w-3" aria-hidden />
-              </a>
-            </div>
+            {product.rating !== null && (
+              <p className="mt-2 flex items-center gap-2 text-[13px] text-muted-foreground">
+                <span className="font-bold text-ink">{toPersianDigits(product.rating.toFixed(1))}</span>
+                <span className="text-saffron" aria-hidden="true">
+                  {"★★★★★".slice(0, Math.round(product.rating))}
+                  <span className="text-border">{"★★★★★".slice(Math.round(product.rating))}</span>
+                </span>
+                {product.reviews !== null && <span>({toPersianDigits(product.reviews.toLocaleString("en-US"))} نظر در {meta.fa})</span>}
+              </p>
+            )}
 
-            {/* dual price */}
-            <div className="mt-6 flex items-end justify-between rounded-2xl border border-border bg-card px-6 py-5">
+            <hr className="my-4 border-border" />
+
+            {landedToman !== null && product.priceUsd !== null ? (
               <div>
-                <p className="num-chip">SOURCE PRICE</p>
-                <p className="font-display mt-1 text-4xl font-bold text-ink">
-                  {product.priceUsd !== null ? `$${product.priceUsd.toFixed(2)}` : "—"}
-                </p>
-                <p dir="ltr" className="mt-1 font-mono2 text-sm text-muted-foreground">
-                  {irr !== null
-                    ? `≈ ${fmtToman(irr)} Toman · ${Math.round(irr).toLocaleString("en-US")} IRR`
-                    : "price unavailable at source"}
+                <p className="text-[13px] text-muted-foreground">قیمت تمام‌شده تا درِ خانه</p>
+                <p className="mt-0.5 text-3xl font-extrabold text-ink">{fmtTomanFa(landedToman)}</p>
+                <p className="mt-1 text-[13px] text-muted-foreground">
+                  قیمت در {meta.fa}: <span dir="ltr" className="font-sans font-semibold text-ink">{fmtUsdClean(product.priceUsd)}</span>
+                  {" · "}شامل کرایه، گمرک و کارمزد
                 </p>
               </div>
-              {landed && (
-                <div className="text-right">
-                  <p className="num-chip">LANDED ESTIMATE</p>
-                  <p className="font-display mt-1 text-3xl font-bold text-gold">
-                    ${landed.total.toFixed(2)}
-                  </p>
-                  <p dir="ltr" className="mt-1 font-mono2 text-xs text-muted-foreground">
-                    ≈ {fmtToman(landed.total * fx.usdIrr)} Toman
-                  </p>
-                </div>
-              )}
-            </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">قیمت این کالا در فروشگاه مبدأ در دسترس نیست.</p>
+            )}
 
-            {/* Tier 2 compliance notice */}
             {policy.action === "ALLOW_WITH_NOTICE" && policy.noticeFa && (
-              <div
-                dir="rtl"
-                role="note"
-                className="font-fa mt-4 flex items-start gap-2.5 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs leading-6 text-amber-900 dark:text-amber-200"
-              >
-                <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+              <div role="note" className="mt-4 flex items-start gap-2.5 rounded-lg border border-saffron/40 bg-saffron/10 px-4 py-3 text-xs leading-6 text-ink">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-saffron" aria-hidden="true" />
                 <span>{policy.noticeFa}</span>
               </div>
             )}
 
-            {/* CTA */}
-            <div className="mt-4">
-              <AddToCart
-                store={product.store}
-                externalId={product.externalId}
-                title={product.title}
-                titleFa={titleFa}
-                image={product.image}
-                url={product.url}
-                priceUsd={product.priceUsd}
-              />
-            </div>
-            <p dir="rtl" className="font-fa mt-2 text-center text-xs text-muted-foreground">
-              پرداخت با زرین‌پال به تومان — نرخ هنگام تسویه ثبت می‌شود
-            </p>
+            <section className="mt-6" aria-labelledby="about-title">
+              <h2 id="about-title" className="text-base font-extrabold text-ink">درباره‌ی این کالا</h2>
+              <p className="mt-2 text-sm leading-7 text-ink/85">{descriptionFa}</p>
+            </section>
 
-            {/* description */}
-            <div className="mt-8">
-              <p className="num-chip">✳ DESCRIPTION / توضیحات</p>
-              <p dir="rtl" className="font-fa mt-3 leading-8 text-ink/85">
-                {descriptionFa}
-              </p>
-            </div>
-
-            {/* specs */}
-            <div className="mt-8">
-              <p className="num-chip">✳ SPECS / مشخصات</p>
-              <dl className="mt-3 overflow-hidden rounded-2xl border border-border bg-card">
+            <section className="mt-6" aria-labelledby="specs-title">
+              <h2 id="specs-title" className="text-base font-extrabold text-ink">مشخصات</h2>
+              <dl className="mt-2 overflow-hidden rounded-lg border border-border">
                 {specs.map((s, i) => (
-                  <div
-                    key={s.k}
-                    className={`flex items-baseline justify-between px-5 py-3 ${i !== specs.length - 1 ? "border-b border-border" : ""}`}
-                  >
-                    <dt className="text-sm text-muted-foreground">{s.k}</dt>
-                    <dd className="font-mono2 text-sm text-ink">{s.v}</dd>
+                  <div key={s.k} className={`grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)] gap-3 px-4 py-2.5 text-sm ${i % 2 === 0 ? "bg-[#f6f7f9]" : "bg-white"}`}>
+                    <dt className="font-semibold text-ink">{s.k}</dt>
+                    <dd dir={s.ltr ? "ltr" : undefined} className="min-w-0 break-words text-ink/80 rtl:text-right">{s.v}</dd>
                   </div>
                 ))}
               </dl>
+            </section>
+          </div>
+
+          {/* ============ buy box ============ */}
+          <aside aria-label="خرید" className="lg:sticky lg:top-4 lg:self-start">
+            <div className="rounded-xl border border-border p-4">
+              {landedToman !== null && (
+                <p className="text-2xl font-extrabold text-ink">{fmtTomanFa(landedToman)}</p>
+              )}
+              <ul className="mt-3 space-y-2.5 text-[13px] leading-5 text-ink/85">
+                <li className="flex items-start gap-2"><Plane className="mt-0.5 h-4 w-4 shrink-0 text-turquoise" aria-hidden="true" />ارسال هوایی، ۷ تا ۱۲ روز کاری تا درِ خانه</li>
+                <li className="flex items-start gap-2"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-turquoise" aria-hidden="true" />نرخ ارز هنگام پرداخت قفل می‌شود</li>
+                <li className="flex items-start gap-2"><Package className="mt-0.5 h-4 w-4 shrink-0 text-turquoise" aria-hidden="true" />خرید مستقیم از {meta.fa}، تجمیع در هاب اروپا</li>
+              </ul>
+              <div className="mt-4">
+                <AddToCart
+                  store={product.store}
+                  externalId={product.externalId}
+                  title={product.title}
+                  titleFa={titleFa}
+                  image={product.image}
+                  url={product.url}
+                  priceUsd={product.priceUsd}
+                />
+              </div>
+              <p className="mt-3 text-center text-[11px] text-muted-foreground">پرداخت تومانی با زرین‌پال</p>
             </div>
-          </Reveal>
+          </aside>
         </div>
 
-        {/* ============ landed table (dark) ============ */}
+        {/* ============ landed breakdown ============ */}
         {landed && (
-          <Reveal>
-            <div className="mt-14 grid gap-6 lg:grid-cols-[1fr_1.2fr]">
-              <div className="rounded-2xl border border-line-dark bg-ink p-8">
-                <p className="num-chip">✳ WHAT YOU PAY AT THE DOOR</p>
-                <h2 className="font-display-caps mt-2 text-3xl font-bold text-paper">
-                  Landed cost,<br />
-                  <span className="text-gold-grad">line by line.</span>
-                </h2>
-                <p dir="rtl" className="font-fa mt-3 text-sm leading-7 text-paper/60">
-                  جدول زیر دقیقاً همان چیزی است که پرداخت می‌کنید — بدون هزینه پنهان.
-                </p>
-                <Link
-                  href="/journal/landed-price-explained"
-                  className="mt-5 inline-flex items-center gap-1.5 font-mono2 text-[10px] tracking-widest uppercase text-gold-bright hover:underline"
-                >
-                  how the math works →
-                </Link>
-              </div>
-              <div className="rounded-2xl border border-line-dark bg-ink-soft p-6">
-                <LandedTable priceUsd={product.priceUsd ?? 0} usdIrr={fx.usdIrr} dark />
-              </div>
+          <section aria-labelledby="landed-title" className="mt-5 grid grid-cols-1 gap-6 rounded-xl bg-white p-5 sm:p-8 lg:grid-cols-[1fr_1.2fr] lg:items-center">
+            <div>
+              <h2 id="landed-title" className="text-xl font-extrabold text-ink">این قیمت از کجا می‌آید؟</h2>
+              <p className="mt-3 max-w-prose text-sm leading-7 text-muted-foreground">
+                جدول کنار، قیمت تمام‌شده را ردیف‌به‌ردیف نشان می‌دهد: قیمت فروشگاه، کرایه‌ی هوایی، عوارض گمرکی و کارمزد کاروان. هزینه‌ی پنهانی در کار نیست.
+              </p>
+              <Link href="/journal/landed-price-explained" className="mt-4 inline-block text-sm font-semibold text-turquoise hover:underline">
+                توضیح کامل محاسبه‌ی قیمت
+              </Link>
             </div>
-          </Reveal>
+            <div className="rounded-lg border border-border p-4 sm:p-5">
+              <LandedTable priceUsd={product.priceUsd ?? 0} usdIrr={fx.usdIrr} />
+            </div>
+          </section>
         )}
 
-        {/* ============ related ============ */}
-        {related.length > 0 && (
-          <div className="mt-16">
-            <Reveal>
-              <p className="num-chip">✳ MORE FROM {meta.label.toUpperCase()}</p>
-              <h2 className="font-display-caps mt-1 mb-6 text-2xl font-bold text-ink">
-                Related in the cache
-              </h2>
-            </Reveal>
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-              {related.map((r, i) => (
-                <ProductCard
-                  key={r.externalId}
-                  index={i}
-                  usdIrr={fx.usdIrr}
-                  item={{
-                    store: r.store,
-                    externalId: r.externalId,
-                    title: r.title,
-                    titleFa: r.titleFa,
-                    image: r.image,
-                    url: r.url,
-                    priceUsd: r.priceUsd,
-                    rating: r.rating,
-                    reviews: r.reviews,
-                    soldCount: r.soldCount,
-                  }}
-                />
-              ))}
-            </div>
-          </div>
+        {/* ============ related (same store, shared keywords, live-cached only) ============ */}
+        {related.length >= 3 && (
+          <section aria-labelledby="related-title" className="mt-5 rounded-xl bg-white px-4 pb-4 pt-5 sm:px-6">
+            <h2 id="related-title" className="text-lg font-extrabold text-ink sm:text-xl">کالاهای مشابه در {meta.fa}</h2>
+            <Carousel label={`کالاهای مشابه در ${meta.fa}`} className="mt-3">
+              {related
+                .filter((r) => r.priceUsd !== null)
+                .map((r) => (
+                  <ProductTile
+                    key={r.externalId}
+                    usdIrr={fx.usdIrr}
+                    item={{
+                      store: r.store,
+                      externalId: r.externalId,
+                      title: r.title,
+                      titleFa: r.titleFa,
+                      image: r.image,
+                      priceUsd: r.priceUsd as number,
+                      rating: r.rating,
+                      reviews: r.reviews,
+                    }}
+                  />
+                ))}
+            </Carousel>
+          </section>
         )}
       </div>
     </div>

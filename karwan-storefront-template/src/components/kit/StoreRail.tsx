@@ -77,9 +77,12 @@ export function StoreRail({
   const meta = STORE_META[store];
   const brand = STORE_SHOWCASE_LABELS[store];
 
-  useEffect(() => {
+  // Adjust state during render when the server-provided payload changes
+  const [prevInitialPayload, setPrevInitialPayload] = useState(initialPayload);
+  if (initialPayload !== prevInitialPayload) {
+    setPrevInitialPayload(initialPayload);
     setPayload(initialPayload);
-  }, [initialPayload]);
+  }
 
   // Keep direction synced with <html dir="rtl" | "ltr">
   useEffect(() => {

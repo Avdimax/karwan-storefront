@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { timingSafeEqual } from "node:crypto";
 import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +12,19 @@ interface StoreEntry {
   error?: string | null;
 }
 
-export async function GET() {
+function authorized(req: NextRequest): boolean {
+  const expected = process.env.ADMIN_TOKEN;
+  const got = req.headers.get("x-admin-token");
+  if (!expected || !got) return false;
+  const a = Buffer.from(expected);
+  const b = Buffer.from(got);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export async function GET(req: NextRequest) {
+  if (!authorized(req)) {
+    return NextResponse.json({ error: "یافت نشد." }, { status: 404 });
+  }
   try {
     const [logs, totalSearches] = await Promise.all([
       db.searchLog.findMany({ orderBy: { createdAt: "desc" }, take: 20 }),
@@ -62,7 +75,7 @@ export async function GET() {
   } catch (err) {
     console.error("evidence route error:", err);
     return NextResponse.json(
-      { error: "evidence failed", detail: err instanceof Error ? err.message : String(err) },
+      { error: "دریافت گزارش با خطا روبه‌رو شد." },
       { status: 500 }
     );
   }

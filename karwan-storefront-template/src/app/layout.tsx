@@ -4,6 +4,7 @@ import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 import { SiteHeader } from "@/components/kit/SiteHeader";
 import { SiteFooter } from "@/components/kit/SiteFooter";
+import { ebayIsLive } from "@/lib/catalog/rails";
 
 const vazirmatn = Vazirmatn({
   subsets: ["arabic", "latin"],
@@ -44,10 +45,32 @@ export const metadata: Metadata = {
     "Iran",
     "Toman",
   ],
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
+  applicationName: "کاروان | KARWAN",
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    siteName: "کاروان | KARWAN",
+    locale: "fa_IR",
+    type: "website",
+    title: "کاروان | KARWAN — خرید بی‌واسطه با تحویل در ایران",
+    description:
+      "خرید از آمازون، ایبی و علی‌اکسپرس با قیمت نهایی تومانی، محاسبه‌ی شفاف گمرک و ارسال هوایی تا درب منزل.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "کاروان | KARWAN",
+    description: "Shop Amazon & AliExpress · delivered to Iran",
+  },
+  icons: {
+    icon: "/icons/icon-192.png",
+    apple: "/icons/apple-touch-icon.png",
+  },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0b0d",
+  themeColor: "#16233f",
 };
 
 export default function RootLayout({
@@ -69,7 +92,7 @@ export default function RootLayout({
         />
       </head>
       <body className="antialiased bg-background text-foreground">
-        <SiteHeader />
+        <SiteHeader stores={ebayIsLive() ? ["amazon", "aliexpress", "ebay"] : ["amazon", "aliexpress"]} />
         <main id="main" className="pb-20 lg:pb-0">
           {children}
         </main>

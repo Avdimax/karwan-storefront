@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { rateLimit } from "@/lib/rate-limit";
 import { runSmartSearch } from "@/lib/catalog/engine";
 import type { StoreId } from "@/lib/catalog/types";
 
@@ -8,6 +9,8 @@ export const maxDuration = 60;
 const VALID_STORES: StoreId[] = ["amazon", "ebay", "aliexpress"];
 
 export async function POST(req: NextRequest) {
+  const limited = rateLimit(req, { bucket: "search", limit: 20, windowMs: 60_000 });
+  if (limited) return limited;
   try {
     const body = (await req.json()) as {
       query?: string;
@@ -19,7 +22,7 @@ export async function POST(req: NextRequest) {
     const query = (body.query || "").trim();
     if (!query) {
       return NextResponse.json(
-        { error: "query is required", code: "EMPTY_QUERY" },
+        { error: "عبارت جست‌وجو را وارد کنید.", code: "EMPTY_QUERY" },
         { status: 400 }
       );
     }
@@ -41,7 +44,7 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     console.error("search route error:", err);
     return NextResponse.json(
-      { error: "search failed", detail: err instanceof Error ? err.message : String(err) },
+      { error: "جست‌وجو با خطا روبه‌رو شد؛ لطفاً دوباره تلاش کنید." },
       { status: 500 }
     );
   }

@@ -370,7 +370,16 @@ export async function runSmartSearch(
   );
 
   // Checkpoint 3 — Post-fetch offer scrubber (BEFORE cache upsert, dedup, rank, translate)
-  const allRaw: RawOffer[] = stores.flatMap((s) => s.items);
+  // Simulated (SIM) fallback offers are never shown to shoppers or cached as products:
+  // a store that couldn't be reached is reported as unavailable instead.
+  const unavailable = stores.filter((s) => s.mode !== "LIVE");
+  for (const s of unavailable) {
+    warnings.push(`${s.store} unavailable right now — its results are not shown`);
+  }
+  const allRaw: RawOffer[] = stores
+    .filter((s) => s.mode === "LIVE")
+    .flatMap((s) => s.items)
+    .filter((o) => !/^KRW-/.test(o.externalId));
   const policyNoticeByKey = new Map<string, string>();
   const raw: RawOffer[] = [];
   let scrubbedCount = 0;
@@ -397,7 +406,9 @@ export async function runSmartSearch(
 
   // best-effort persistence of compliant offers into the PDP product cache
   upsertProductCache(raw, classified.category);
-  let { unique, duplicatesMerged } = dedup(raw);
+  const deduped = dedup(raw);
+  const duplicatesMerged = deduped.duplicatesMerged;
+  let unique = deduped.unique;
 
   if (classified.priceCapUsd !== undefined) {
     const preCap = unique;

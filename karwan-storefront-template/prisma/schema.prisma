@@ -135,3 +135,13 @@ model NewsletterSubscriber {
   email     String   @id
   createdAt DateTime @default(now())
 }
+
+// Home-page product rails (v3). Only LIVE, priced, policy-clean offers are stored.
+model RailCache {
+  id        String   @id // rail id from src/lib/catalog/rails.ts
+  store     String
+  query     String
+  itemsJson String
+  ms        Int
+  fetchedAt DateTime @default(now())
+}

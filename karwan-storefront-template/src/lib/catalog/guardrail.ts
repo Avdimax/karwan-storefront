@@ -136,9 +136,9 @@ function hasOverLimitWh(text: string): boolean {
 
 function hasOversizedTv(text: string): boolean {
   const before =
-    /\b(4[4-9]|[5-9]\d|1\d\d)\s*(?:"|''|inch|inches|in\b|اینچ)?\s*(?:4k|8k|oled|qled|uhd|smart|led|mini-?led|sony|lg|samsung|tcl|hisense)?\s*(?:tv|television|تلویزیون)\b/i;
+    /\b(4[4-9]|[5-9]\d|1\d\d)\s*(?:"|''|inch|inches|in\b|اینچ)?\s*(?:(?:4k|8k|oled|qled|uhd|smart|led|mini-?led|sony|lg|samsung|tcl|hisense)\s*){0,3}(?:tv|television|تلویزیون)\b/i;
   const after =
-    /(?:tv|television|تلویزیون)\s*(?:4k|8k|oled|qled|uhd|smart|led|mini-?led|sony|lg|samsung|tcl|hisense)?\s*(4[4-9]|[5-9]\d|1\d\d)\s*(?:"|''|inch|inches|اینچ)?/i;
+    /(?:tv|television|تلویزیون)\s*(?:(?:4k|8k|oled|qled|uhd|smart|led|mini-?led|sony|lg|samsung|tcl|hisense)\s*){0,3}(4[4-9]|[5-9]\d|1\d\d)\s*(?:"|''|inch|inches|اینچ)?/i;
   return before.test(text) || after.test(text);
 }
 
@@ -203,7 +203,7 @@ const HARD_EXCLUDE_RULES: PolicyRule[] = [
       /\b(?:cannabis|marijuana|weed|thc|cbd\s+oil|cbd\s+gummies|hemp\s+oil|kratom|cocaine|heroin|methamphetamine|lsd|psilocybin|magic\s+mushroom|narcotic|opioid|bong)\b/i,
       /\b(?:alcohol|whiskey|whisky|vodka|bourbon|tequila|liquor|rum\s+bottle|gin\s+bottle|wine\s+bottle|champagne\s+bottle|beer\s+pack|brewing\s+still|moonshine\s+still|distillation\s+still)\b/i,
       /\b(?:anabolic\s+steroid|steroids|sarms|rad-?140|mk-?677|ostarine|trenbolone|testosterone\s+injection|prescription\s+drug|rx\s+medication|viagra|cialis|sildenafil|adderall|xanax|oxycodone|tramadol)\b/i,
-      /(?:ویپ|پاد\s*(?:سیستم|ویپ|ماد|سالت|یکبار|مصرف|نیکوتین)|(?:^|\s)پاد(?:\s|$)|جوس\s*نیکوتین|سالت\s*نیکوتین|ای\s*سیگار|سیگار\s*الکترونیکی|ایکاس|قلیان\s*شارژی|تنباکو|الکل|مشروب|مشروبات|شراب|ویسکی|ودکا|ابجو|کانابیس|ماری\s*جوانا|حشیش|استروئید|سارمز|قرص\s*نسخه\s*ای|ویاگرا|ترامادول|مواد\s*مخدر)/,
+      /(?:ویپ|پاد\s*(?:سیستم|ویپ|ماد|سالت|یکبار|مصرف|نیکوتین)|(?:^|\s)پاد(?:\s|$)|جوس\s*نیکوتین|سالت\s*نیکوتین|ای\s*سیگار|سیگار|ایکاس|قلیان|تنباکو|الکل|مشروب|مشروبات|شراب|ویسکی|ودکا|ابجو|کانابیس|ماری\s*جوانا|حشیش|استروئید|سارمز|قرص\s*نسخه\s*ای|ویاگرا|ترامادول|مواد\s*مخدر)/,
     ],
   },
   {
