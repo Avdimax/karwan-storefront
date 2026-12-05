@@ -46,7 +46,8 @@ jobs:
         run: npx next build
 
   e2e:
-    runs-on: ubuntu-latest
+    # Playwright 1.57 ships no Chromium for ubuntu-latest (26.04); pin until Playwright is upgraded.
+    runs-on: ubuntu-24.04
     needs: verify
     timeout-minutes: 25
     defaults:
