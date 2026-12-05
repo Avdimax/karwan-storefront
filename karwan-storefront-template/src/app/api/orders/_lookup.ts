@@ -14,7 +14,10 @@ export async function findOrderByCodeAndEmail(code: string, email: string) {
   const c = code.toUpperCase().trim();
   const e = email.toLowerCase().trim();
   if (!c || !e || c.length > 32 || e.length > 254) return null;
-  const order = await db.order.findUnique({ where: { code: c } });
+  const order = await db.order.findUnique({
+    where: { code: c },
+    include: { events: { orderBy: { createdAt: "asc" } } },
+  });
   if (!order || !safeEq(order.email.toLowerCase().trim(), e)) return null;
   return order;
 }

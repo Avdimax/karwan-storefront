@@ -22,3 +22,9 @@ server.log
 # Optional: uncomment if you don't want to commit the local SQLite dev DB
 # db/*.db
 # db/*.db-journal
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
