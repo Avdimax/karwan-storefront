@@ -1,17 +1,30 @@
 "use client";
 
-// Track — order status by KRW- code + email with a 5-stage progress line.
+// Track — order status by KRW- code + email with a 7-stage progress line + event timeline.
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { Loader2, PackageSearch } from "lucide-react";
 
+interface TimelineEntry {
+  status: string;
+  label: string;
+  description: string;
+  note: string | null;
+  at: string;
+}
+
 interface TrackData {
   code: string;
   status: string;
+  statusLabel: string;
+  statusDescription: string;
   stage: number;
-  stages: string[];
+  stages: Array<{ status: string; label: string }>;
   cancelled: boolean;
+  refunded: boolean;
+  timeline: TimelineEntry[];
+  shipping: { carrier: string | null; trackingNumber: string | null } | null;
   receiver: string;
   city: string;
   items: Array<{ title: string; titleFa: string | null; qty: number }>;
@@ -20,14 +33,7 @@ interface TrackData {
   createdAt: string;
 }
 
-const STATUS_FA: Record<string, string> = {
-  PENDING_PAYMENT: "در انتظار پرداخت",
-  PAID: "پرداخت شد",
-  PROCESSING: "در حال پردازش",
-  SHIPPED: "ارسال شد",
-  DELIVERED: "تحویل داده شد",
-  CANCELLED: "لغو شده",
-};
+const dateTimeFa = new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tehran" });
 
 function TrackInner() {
   const params = useSearchParams();
@@ -104,21 +110,25 @@ function TrackInner() {
           <div className="flex flex-wrap items-center gap-3">
             <span dir="ltr" className="text-2xl font-bold text-ink">{data.code}</span>
             <span className="rounded-full bg-saffron/15 px-3 py-1 text-xs text-ink">
-              {STATUS_FA[data.status] ?? data.status}
+              {data.statusLabel}
             </span>
             <span className="text-xs text-muted-foreground">
               {new Date(data.createdAt).toLocaleDateString("fa-IR")} · {data.receiver} · {data.city}
             </span>
           </div>
 
-          {data.cancelled ? (
+          <p className="mt-4 text-sm text-ink">{data.statusDescription}</p>
+
+          {data.cancelled || data.refunded ? (
             <p className="mt-6 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
-              این سفارش لغو شده است. برای اطلاعات بیشتر با پشتیبانی و با ذکر کد سفارش تماس بگیرید.
+              {data.cancelled
+                ? "این سفارش لغو شده است. برای اطلاعات بیشتر با پشتیبانی و با ذکر کد سفارش تماس بگیرید."
+                : "مبلغ این سفارش بازگردانده شده است. برای اطلاعات بیشتر با پشتیبانی و با ذکر کد سفارش تماس بگیرید."}
             </p>
           ) : (
-            <ol className="mt-8 grid grid-cols-5 gap-1">
+            <ol className="mt-8 grid grid-cols-4 gap-x-1 gap-y-4 sm:grid-cols-7">
               {data.stages.map((s, i) => (
-                <li key={s} className="flex flex-col items-center text-center">
+                <li key={s.status} className="flex flex-col items-center text-center">
                   <span
                     className={`flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs ${
                       i <= data.stage ? "border-saffron bg-saffron text-ink" : "border-border bg-card text-muted-foreground"
@@ -127,12 +137,46 @@ function TrackInner() {
                     {(i + 1).toLocaleString("fa-IR")}
                   </span>
                   <span className={`mt-2 text-[11px] leading-4 ${i <= data.stage ? "text-ink" : "text-muted-foreground/70"}`}>
-                    {STATUS_FA[s] ?? s}
+                    {s.label}
                   </span>
                 </li>
               ))}
             </ol>
           )}
+
+          {data.shipping && (
+            <div className="mt-6 rounded-xl border border-border bg-paper px-4 py-3 text-sm">
+              <p className="font-bold text-ink">اطلاعات ارسال</p>
+              {data.shipping.carrier && (
+                <p className="mt-1 text-muted-foreground">
+                  شرکت حمل: <span dir="ltr" className="text-ink">{data.shipping.carrier}</span>
+                </p>
+              )}
+              {data.shipping.trackingNumber && (
+                <p className="mt-1 text-muted-foreground">
+                  کد رهگیری: <span dir="ltr" className="select-all font-mono text-ink">{data.shipping.trackingNumber}</span>
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="mt-8">
+            <p className="mb-3 text-sm font-bold text-ink">تاریخچه سفارش</p>
+            <ol className="space-y-4 border-r-2 border-border pr-4">
+              {[...data.timeline].reverse().map((t, i) => (
+                <li key={i} className="relative text-sm">
+                  <span
+                    className={`absolute -right-[1.35rem] top-1.5 h-2.5 w-2.5 rounded-full ${i === 0 ? "bg-saffron" : "bg-border"}`}
+                    aria-hidden
+                  />
+                  <p className="font-bold text-ink">{t.label}</p>
+                  <p className="text-xs text-muted-foreground">{dateTimeFa.format(new Date(t.at))}</p>
+                  <p className="mt-1 text-muted-foreground">{t.description}</p>
+                  {t.note && <p className="mt-1 rounded-lg bg-turquoise/10 px-3 py-2 text-ink">{t.note}</p>}
+                </li>
+              ))}
+            </ol>
+          </div>
 
           <div className="mt-8 space-y-2">
             <p className="text-sm font-bold text-ink">محتویات سفارش</p>

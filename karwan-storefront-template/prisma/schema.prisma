@@ -98,13 +98,33 @@ model Order {
   landedUsd   Float
   totalIrr    Float
   fxAtOrder   Float
-  status      String  @default("PENDING_PAYMENT") // PENDING_PAYMENT | PAID | PROCESSING | SHIPPED | DELIVERED | CANCELLED
+  status      String  @default("PENDING_PAYMENT") // see src/lib/orders/lifecycle.ts (legacy: PROCESSING | SHIPPED)
   notes       String?
+  sourceOrderRef String? // Amazon / AliExpress order number (admin-internal)
+  trackingNumber String? // international carrier tracking number
+  carrier        String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @default(now()) @updatedAt
+  events      OrderEvent[]
 
   @@index([email])
   @@index([createdAt])
+  @@index([status])
+}
+
+// Audit trail of every status change; noteFa is the only customer-visible text.
+model OrderEvent {
+  id         Int      @id @default(autoincrement())
+  orderId    Int
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  fromStatus String
+  toStatus   String
+  note       String? // admin-internal
+  noteFa     String? // shown to the customer on /track
+  actor      String   @default("admin")
+  createdAt  DateTime @default(now())
+
+  @@index([orderId, createdAt])
 }
 
 // Journal / buying-guide articles (SEO + trust content)

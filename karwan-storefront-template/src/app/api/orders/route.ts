@@ -7,11 +7,10 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
 import { buildQuote, quoteLineSchema } from "@/lib/quote";
+import { buildPublicTracking } from "@/lib/orders/public";
 import { NOT_FOUND_FA, findOrderByCodeAndEmail, publicItems } from "./_lookup";
 
 export const dynamic = "force-dynamic";
-
-const FLOW = ["PENDING_PAYMENT", "PAID", "PROCESSING", "SHIPPED", "DELIVERED"] as const;
 
 const orderSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
@@ -124,13 +123,9 @@ export async function GET(req: NextRequest) {
     const order = await findOrderByCodeAndEmail(code, email);
     if (!order) return NextResponse.json({ error: NOT_FOUND_FA }, { status: 404 });
 
-    const stage = FLOW.indexOf(order.status as (typeof FLOW)[number]);
     return NextResponse.json({
       code: order.code,
-      status: order.status,
-      stage,
-      stages: FLOW,
-      cancelled: order.status === "CANCELLED",
+      ...buildPublicTracking(order),
       receiver: order.receiver,
       city: order.city,
       items: publicItems(order.itemsJson),

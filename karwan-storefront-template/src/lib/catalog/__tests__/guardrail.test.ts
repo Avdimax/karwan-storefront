@@ -250,6 +250,7 @@ describe("previously known gaps (now fixed) and accepted trade-offs", () => {
   it("a '55 inch 4K Smart TV' is caught by the oversized-TV rule (descriptor words between size and 'tv')", () => {
     expect(evaluateOffer({ title: "Samsung 55 inch 4K Smart TV" }).action).toBe("SOFT_EXCLUDE");
     expect(evaluateOffer({ title: "LG 65\" OLED Smart TV" }).action).toBe("SOFT_EXCLUDE");
+    expect(evaluateOffer({ title: "Samsung 65-Inch Class QLED 4K Smart TV" }).action).toBe("SOFT_EXCLUDE");
     expect(evaluateOffer({ title: "32 inch Smart TV" }).action).toBe("ALLOW");
     expect(evaluateOffer({ title: "Samsung 55 inch TV" }).action).toBe("SOFT_EXCLUDE");
   });

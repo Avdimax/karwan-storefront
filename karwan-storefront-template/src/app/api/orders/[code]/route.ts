@@ -1,11 +1,10 @@
 // Legacy per-code endpoint: now requires ?email= and reveals nothing otherwise.
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rate-limit";
+import { buildPublicTracking } from "@/lib/orders/public";
 import { NOT_FOUND_FA, findOrderByCodeAndEmail, publicItems } from "../_lookup";
 
 export const dynamic = "force-dynamic";
-
-const FLOW = ["PENDING_PAYMENT", "PAID", "PROCESSING", "SHIPPED", "DELIVERED"] as const;
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ code: string }> }) {
   const limited = rateLimit(req, { bucket: "orders-get", limit: 30, windowMs: 10 * 60_000 });
@@ -17,10 +16,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ code: strin
     if (!order) return NextResponse.json({ error: NOT_FOUND_FA }, { status: 404 });
     return NextResponse.json({
       code: order.code,
-      status: order.status,
-      stage: FLOW.indexOf(order.status as (typeof FLOW)[number]),
-      stages: FLOW,
-      cancelled: order.status === "CANCELLED",
+      ...buildPublicTracking(order),
       receiver: order.receiver,
       city: order.city,
       items: publicItems(order.itemsJson),

@@ -136,7 +136,7 @@ function hasOverLimitWh(text: string): boolean {
 
 function hasOversizedTv(text: string): boolean {
   const before =
-    /\b(4[4-9]|[5-9]\d|1\d\d)\s*(?:"|''|inch|inches|in\b|اینچ)?\s*(?:(?:4k|8k|oled|qled|uhd|smart|led|mini-?led|sony|lg|samsung|tcl|hisense)\s*){0,3}(?:tv|television|تلویزیون)\b/i;
+    /\b(4[4-9]|[5-9]\d|1\d\d)\s*-?\s*(?:"|''|inch|inches|in\b|اینچ)?\s*(?:(?:class|4k|8k|oled|qled|uhd|smart|led|mini-?led|sony|lg|samsung|tcl|hisense)\s*){0,4}(?:tv|television|تلویزیون)\b/i;
   const after =
     /(?:tv|television|تلویزیون)\s*(?:(?:4k|8k|oled|qled|uhd|smart|led|mini-?led|sony|lg|samsung|tcl|hisense)\s*){0,3}(4[4-9]|[5-9]\d|1\d\d)\s*(?:"|''|inch|inches|اینچ)?/i;
   return before.test(text) || after.test(text);
