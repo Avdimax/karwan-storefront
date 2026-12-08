@@ -212,6 +212,7 @@ Rendered line-by-line on every PDP and frozen at checkout (rate stored on the
 Host-agnostic: anything that runs a Docker image or a Node 22 process.
 
 - **Go-live checklist** (hosting, domain/TLS, env vars, ZarinPal, SMS, backups, smoke test, rollback): [`docs/LAUNCH-CHECKLIST.md`](docs/LAUNCH-CHECKLIST.md)
+- **Liara (liara.ir)**: [`docs/DEPLOY-LIARA.md`](docs/DEPLOY-LIARA.md) (`liara.json`, `.liaraignore`, GitHub Action `deploy-liara.yml`)
 - **Image**: [`Dockerfile`](Dockerfile) (multi-stage, Next `output: "standalone"`, non-root, `HEALTHCHECK` on `/api/health`)
 
 ```bash

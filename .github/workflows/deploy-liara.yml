@@ -1,0 +1,101 @@
+name: Deploy to Liara
+
+# Manual only for now. The `push` trigger below is intentionally commented out: a push run would start
+# at the same time as CI, so the "green CI" gate would fail until CI finishes. If you enable it, also
+# change the gate to wait for CI (or switch the trigger to `workflow_run` on the CI workflow).
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or commit to deploy (default: the branch this run was started on)"
+        required: false
+        default: ""
+      skip_ci_check:
+        description: "Deploy even if the CI workflow has not passed for this commit (emergencies only)"
+        type: boolean
+        default: false
+  # push:
+  #   branches: [main]
+
+concurrency:
+  group: deploy-liara
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read   # to read the CI run result for the commit
+
+env:
+  # Pinned Liara CLI version (https://www.npmjs.com/package/@liara/cli). Bump deliberately.
+  LIARA_CLI_VERSION: "9.7.0"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: karwan-storefront-template
+    steps:
+      - name: Check required secrets and variables
+        working-directory: .
+        env:
+          LIARA_API_TOKEN: ${{ secrets.LIARA_API_TOKEN }}
+          LIARA_APP_NAME: ${{ vars.LIARA_APP_NAME || secrets.LIARA_APP_NAME }}
+          SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
+        run: |
+          missing=0
+          [ -n "$LIARA_API_TOKEN" ] || { echo "::error::Repository secret LIARA_API_TOKEN is not set (Liara console > API access)."; missing=1; }
+          [ -n "$LIARA_APP_NAME" ]  || { echo "::error::Repository variable (or secret) LIARA_APP_NAME is not set (the app ID shown in the Liara console)."; missing=1; }
+          [ -n "$SITE_URL" ]        || { echo "::error::Repository variable NEXT_PUBLIC_SITE_URL is not set (e.g. https://your-domain.ir). It is baked into the build."; missing=1; }
+          case "$SITE_URL" in https://*) ;; "") ;; *) echo "::error::NEXT_PUBLIC_SITE_URL must start with https://"; missing=1 ;; esac
+          exit $missing
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Require a green CI run for this commit
+        if: ${{ !inputs.skip_ci_check }}
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          echo "Deploying $sha"
+          # The newest CI run for exactly this commit must be completed + successful.
+          result=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$sha" --limit 1 \
+                   --json status,conclusion --jq '.[0] | "\(.status)/\(.conclusion)"')
+          echo "CI run for $sha: ${result:-none}"
+          if [ "$result" != "completed/success" ]; then
+            echo "::error::CI has not passed for $sha (got: ${result:-no run}). Wait for CI, or re-run with skip_ci_check for an emergency."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Liara CLI
+        run: npm install --global "@liara/cli@${LIARA_CLI_VERSION}" && liara --version
+
+      - name: Deploy
+        env:
+          LIARA_API_TOKEN: ${{ secrets.LIARA_API_TOKEN }}
+          LIARA_APP_NAME: ${{ vars.LIARA_APP_NAME || secrets.LIARA_APP_NAME }}
+          LIARA_TEAM_ID: ${{ vars.LIARA_TEAM_ID }}
+          SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
+        run: |
+          sha=$(git rev-parse --short HEAD)
+          team=()
+          [ -z "$LIARA_TEAM_ID" ] || team=(--team-id "$LIARA_TEAM_ID")
+          # liara.json (platform docker, port 3000, build location, health check) is read from this directory.
+          # Runtime env vars live in the Liara app (panel/`liara env:set`), NOT here.
+          liara deploy \
+            --app "$LIARA_APP_NAME" \
+            --api-token "$LIARA_API_TOKEN" \
+            "${team[@]}" \
+            --build-arg "NEXT_PUBLIC_SITE_URL=$SITE_URL" \
+            --build-arg "GIT_SHA=$sha" \
+            --message "$sha ($GITHUB_ACTOR, run $GITHUB_RUN_ID)" \
+            --no-app-logs

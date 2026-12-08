@@ -1,0 +1,42 @@
+# Files that must NOT be uploaded by `liara deploy`.
+# Liara docs: if a .liaraignore exists, .dockerignore and .gitignore are NOT read (it takes priority),
+# so this mirrors .dockerignore. Keep `Dockerfile`, `liara.json`, `prisma/`, `scripts/` and `src/` uploaded.
+# https://docs.liara.ir/paas/details/ignoring-files/
+
+# VCS / editor / OS
+.git
+.gitignore
+.DS_Store
+.claude
+.vscode
+.idea
+
+# Dependencies and build output (rebuilt inside the image)
+node_modules
+.next
+out
+build
+next-env.d.ts
+tsconfig.tsbuildinfo
+
+# Local databases (legacy SQLite) and secrets
+db
+*.db
+*.db-journal
+.env*
+
+# Logs
+*.log
+dev.log
+
+# Test output / caches
+test-results
+playwright-report
+blob-report
+playwright
+.playwright
+coverage
+
+# Not needed in the image
+docs/screenshots
+docker-compose.yml
