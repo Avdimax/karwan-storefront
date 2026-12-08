@@ -11,6 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
 import { assertE2eUrl, resolveE2eDatabaseUrl } from "./db.mjs";
+import { startFakeZarinpal } from "./fake-zarinpal.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const port = process.env.E2E_PORT ?? "3100";
@@ -25,6 +26,12 @@ const env = { ...process.env, DATABASE_URL: dbUrl, NEXT_TELEMETRY_DISABLED: "1" 
 for (const k of ["ANTHROPIC_API_KEY", "EBAY_CLIENT_ID", "EBAY_CLIENT_SECRET", "EBAY_OAUTH_TOKEN", "NEXT_PUBLIC_SITE_URL"]) {
   delete env[k];
 }
+// Payments: a local fake ZarinPal gateway (the e2e server blocks every non-local host).
+// E2E_ZARINPAL_PORT (3199) must match e2e/support.ts; block-network.cjs already allows localhost on any port.
+const zpPort = Number(process.env.E2E_ZARINPAL_PORT ?? 3199);
+env.ZARINPAL_MERCHANT_ID = "e2e00000-0000-4000-8000-000000000000";
+env.ZARINPAL_MODE = "sandbox";
+env.ZARINPAL_BASE_URL = `http://localhost:${zpPort}`;
 
 function run(args, cwd, extraEnv = {}) {
   const r = spawnSync(nodeBin, args, { cwd, env: { ...env, ...extraEnv }, stdio: "inherit" });
@@ -122,12 +129,20 @@ if (process.env.E2E_SKIP_BUILD === "1" && existsSync(buildId)) {
 }
 
 // ---------- start ----------
+const fakeZarinpal = startFakeZarinpal(zpPort);
+console.log(`[e2e] fake ZarinPal gateway on :${zpPort}`);
 const server = spawn(nodeBin, [nextBin, "start", "-p", port], {
   cwd: stage,
   env: { ...env, NODE_ENV: "production", NODE_OPTIONS: nodeOptions },
   stdio: "inherit",
 });
-const stop = () => server.kill("SIGTERM");
+const stop = () => {
+  fakeZarinpal.close();
+  server.kill("SIGTERM");
+};
 process.on("SIGTERM", stop);
 process.on("SIGINT", stop);
-server.on("exit", (code) => process.exit(code ?? 0));
+server.on("exit", (code) => {
+  fakeZarinpal.close();
+  process.exit(code ?? 0);
+});

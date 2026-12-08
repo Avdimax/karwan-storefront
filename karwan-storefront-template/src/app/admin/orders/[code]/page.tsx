@@ -28,7 +28,10 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ cod
   const { code } = await params;
   const order = await db.order.findUnique({
     where: { code: code.toUpperCase() },
-    include: { events: { orderBy: { createdAt: "desc" } } },
+    include: {
+      events: { orderBy: { createdAt: "desc" } },
+      payments: { orderBy: { createdAt: "desc" } },
+    },
   });
   if (!order) notFound();
 
@@ -49,6 +52,14 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ cod
     safeUrl(l.url) ?? safeUrl(cached.find((c) => c.store === l.store && c.externalId === l.externalId)?.url);
 
   const next = nextStatuses(order.status).map((s) => ({ value: s, label: STATUS_LABEL_FA[s] }));
+  const PAY_FA: Record<string, string> = {
+    INITIATED: "آغاز شده",
+    PAID: "پرداخت شده",
+    FAILED: "ناموفق",
+    CANCELLED: "لغو شده",
+  };
+  const paidCount = order.payments.filter((p) => p.status === "PAID").length;
+  const paidButOrderNot = paidCount > 0 && order.status === "PENDING_PAYMENT";
   const card = "rounded-xl border border-border bg-white p-5";
   const dt = "text-xs text-muted-foreground";
 
@@ -126,6 +137,51 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ cod
               <div className="flex justify-between"><dt className={dt}>نرخ دلار هنگام سفارش</dt><dd>{fmtTomanFa(order.fxAtOrder)}</dd></div>
               <div className="flex justify-between font-bold"><dt>مبلغ کل</dt><dd>{fmtTomanFa(order.totalIrr)}</dd></div>
             </dl>
+          </section>
+
+          <section className={card}>
+            <h2 className="mb-3 font-bold">پرداخت‌ها</h2>
+            {paidCount > 1 && (
+              <p className="mb-3 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                هشدار: برای این سفارش بیش از یک پرداخت موفق ثبت شده است؛ پرداخت اضافه باید بازگردانده شود.
+              </p>
+            )}
+            {paidButOrderNot && (
+              <p className="mb-3 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                هشدار: پرداخت موفق ثبت شده اما وضعیت سفارش هنوز «در انتظار پرداخت» است؛ بررسی کنید.
+              </p>
+            )}
+            {order.payments.length === 0 ? (
+              <p className="text-sm text-muted-foreground">هنوز تلاشی برای پرداخت آنلاین ثبت نشده است.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="text-xs text-muted-foreground">
+                    <tr className="text-right">
+                      <th className="pb-2 font-normal">وضعیت</th>
+                      <th className="pb-2 font-normal">شماره پیگیری</th>
+                      <th className="pb-2 font-normal">شماره کارت</th>
+                      <th className="pb-2 font-normal">مبلغ</th>
+                      <th className="pb-2 font-normal">زمان</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {order.payments.map((p) => (
+                      <tr key={p.id} data-testid="admin-payment-row">
+                        <td className="py-2">{PAY_FA[p.status] ?? p.status}</td>
+                        <td dir="ltr" className="py-2 text-right">{p.refId ?? "—"}</td>
+                        <td dir="ltr" className="py-2 text-right">{p.cardPan ?? "—"}</td>
+                        <td className="py-2">{fmtTomanFa(p.amountIrr)}</td>
+                        <td className="py-2 text-xs text-muted-foreground">
+                          {fmtDateTimeFa(p.verifiedAt ?? p.createdAt)}
+                          <span dir="ltr" className="block truncate text-[10px]" title={p.authority}>{p.authority.slice(0, 12)}…</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
 
           <section className={card}>

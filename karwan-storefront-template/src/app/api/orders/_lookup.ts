@@ -1,6 +1,7 @@
 // Shared order lookup: an order is only revealed when BOTH code and email match.
 import { timingSafeEqual } from "node:crypto";
 import { db } from "@/lib/db";
+import { paymentsAvailable } from "@/lib/payments/zarinpal";
 
 export const NOT_FOUND_FA = "سفارشی با این کد و ایمیل پیدا نشد.";
 
@@ -16,7 +17,11 @@ export async function findOrderByCodeAndEmail(code: string, email: string) {
   if (!c || !e || c.length > 32 || e.length > 254) return null;
   const order = await db.order.findUnique({
     where: { code: c },
-    include: { events: { orderBy: { createdAt: "asc" } } },
+    include: {
+      events: { orderBy: { createdAt: "asc" } },
+      // public projection: only the gateway reference of the successful payment, never card data
+      payments: { where: { status: "PAID" }, orderBy: { verifiedAt: "asc" }, take: 1, select: { refId: true } },
+    },
   });
   if (!order || !safeEq(order.email.toLowerCase().trim(), e)) return null;
   return order;
@@ -45,4 +50,12 @@ export function publicItems(itemsJson: string) {
   } catch {
     return [];
   }
+}
+
+/** Public payment projection: availability + the ZarinPal reference of a successful payment (nothing else). */
+export function publicPayment(order: { status: string; payments: Array<{ refId: string | null }> }) {
+  return {
+    paymentsAvailable: order.status === "PENDING_PAYMENT" && paymentsAvailable(),
+    payment: order.payments[0] ? { refId: order.payments[0].refId } : null,
+  };
 }

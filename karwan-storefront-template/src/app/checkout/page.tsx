@@ -1,6 +1,6 @@
 "use client";
 
-// Checkout — 3 steps: details → review → payment (ZarinPal placeholder).
+// Checkout — 3 steps: details → review → place order; then pay with ZarinPal (when configured).
 // Prices come from POST /api/quote; POST /api/orders receives line identity only.
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -24,7 +24,9 @@ export default function CheckoutPage() {
   const [fx, setFx] = useState<FxPayload | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [placed, setPlaced] = useState<{ code: string; fxAtOrder: number } | null>(null);
+  const [placed, setPlaced] = useState<{ code: string; fxAtOrder: number; paymentsAvailable: boolean } | null>(null);
+  const [payBusy, setPayBusy] = useState(false);
+  const [payError, setPayError] = useState<string | null>(null);
   const { quote, loading, error: quoteError } = useQuote(items);
 
   const [form, setForm] = useState({
@@ -69,12 +71,31 @@ export default function CheckoutPage() {
       });
       const json = await r.json().catch(() => ({}));
       if (!r.ok || json.error) throw new Error(json.error ?? "ثبت سفارش ممکن نشد.");
-      setPlaced({ code: json.code, fxAtOrder: json.fxAtOrder });
+      setPlaced({ code: json.code, fxAtOrder: json.fxAtOrder, paymentsAvailable: json.paymentsAvailable === true });
       clear();
     } catch (e) {
       setError(e instanceof Error ? e.message : "ثبت سفارش ممکن نشد.");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const payOnline = async () => {
+    if (!placed || payBusy) return;
+    setPayBusy(true);
+    setPayError(null);
+    try {
+      const r = await fetch("/api/payments/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: placed.code, email: form.email }),
+      });
+      const json = await r.json().catch(() => ({}));
+      if (!r.ok || !json.url) throw new Error(json.error ?? "شروع پرداخت ممکن نشد.");
+      window.location.assign(json.url);
+    } catch (e) {
+      setPayError(e instanceof Error ? e.message : "شروع پرداخت ممکن نشد.");
+      setPayBusy(false);
     }
   };
 
@@ -91,8 +112,17 @@ export default function CheckoutPage() {
           <p className="text-xs text-muted-foreground">کد رهگیری (آن را نگه دارید)</p>
           <p dir="ltr" className="mt-1 text-3xl font-bold tracking-wide text-ink">{placed.code}</p>
         </div>
+        {placed.paymentsAvailable && (
+          <div className="mt-6 w-full max-w-sm">
+            <button onClick={() => void payOnline()} disabled={payBusy} className={`w-full ${btnPrimary}`}>
+              {payBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <CreditCard className="h-4 w-4" aria-hidden />}
+              پرداخت با زرین‌پال
+            </button>
+            {payError && <p className="mt-3 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{payError}</p>}
+          </div>
+        )}
         <div className="mt-6 flex gap-3">
-          <Link href={`/track?code=${placed.code}`} className={btnPrimary}>
+          <Link href={`/track?code=${placed.code}`} className={placed.paymentsAvailable ? btnGhost : btnPrimary}>
             رهگیری سفارش <ArrowLeft className="h-4 w-4" aria-hidden />
           </Link>
           <Link href="/collections" className={btnGhost}>
@@ -100,7 +130,9 @@ export default function CheckoutPage() {
           </Link>
         </div>
         <p className="mt-6 max-w-md text-xs leading-6 text-muted-foreground">
-          وضعیت پرداخت «در انتظار پرداخت» است. در نسخه نهایی این مرحله به درگاه زرین‌پال متصل می‌شود.
+          {placed.paymentsAvailable
+            ? "سفارش تا زمان پرداخت در وضعیت «در انتظار پرداخت» می‌ماند؛ می‌توانید بعداً هم از صفحه رهگیری پرداخت کنید."
+            : "پرداخت آنلاین هنوز فعال نشده است؛ سفارش شما با وضعیت «در انتظار پرداخت» ثبت شد و با شما هماهنگ می‌کنیم."}{" "}
           برای رهگیری، کد سفارش و ایمیل ثبت‌شده را وارد کنید. نرخ ثبت‌شده:{" "}
           {faNum(placed.fxAtOrder / 10)} تومان به ازای هر دلار.
         </p>
@@ -231,8 +263,8 @@ export default function CheckoutPage() {
                 </p>
               </div>
               <p className="text-xs leading-6 text-muted-foreground">
-                این نسخه نمایشی پیش از اتصال به درگاه واقعی متوقف می‌شود: با زدن دکمه پرداخت، سفارش با
-                وضعیت «در انتظار پرداخت» ثبت و کد رهگیری صادر می‌شود. مبلغ نهایی را سرور کاروان محاسبه می‌کند.
+                با زدن این دکمه سفارش شما ثبت و کد رهگیری صادر می‌شود؛ سپس می‌توانید از طریق درگاه زرین‌پال
+                پرداخت کنید. مبلغ نهایی را سرور کاروان محاسبه می‌کند و از مرورگر شما دریافت نمی‌شود.
               </p>
               {error && <p className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
               <div className="flex gap-2">

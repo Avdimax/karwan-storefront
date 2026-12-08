@@ -106,6 +106,7 @@ model Order {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @default(now()) @updatedAt
   events      OrderEvent[]
+  payments    Payment[]
 
   @@index([email])
   @@index([createdAt])
@@ -125,6 +126,30 @@ model OrderEvent {
   createdAt  DateTime @default(now())
 
   @@index([orderId, createdAt])
+}
+
+// One row per online-payment attempt (ZarinPal). `authority` is the gateway's unique
+// reference for the attempt. Amounts are Rials, always copied from Order.totalIrr.
+// Audit JSON never contains the merchant id.
+model Payment {
+  id         Int       @id @default(autoincrement())
+  orderId    Int
+  order      Order     @relation(fields: [orderId], references: [id])
+  provider   String    @default("zarinpal")
+  authority  String    @unique
+  amountIrr  Int
+  status     String    @default("INITIATED") // INITIATED | PAID | FAILED | CANCELLED
+  refId      String? // gateway reference number shown to the customer
+  cardPan    String? // masked, exactly as returned by the gateway
+  fee        Int?
+  requestRaw Json? // request body sent (without merchant_id) + gateway response
+  verifyRaw  Json? // last verify response (or callback rejection reason)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @default(now()) @updatedAt
+  verifiedAt DateTime?
+
+  @@index([orderId, createdAt])
+  @@index([status])
 }
 
 // Journal / buying-guide articles (SEO + trust content)

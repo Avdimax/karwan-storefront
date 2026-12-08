@@ -25,6 +25,9 @@ const schema = z.object({
   EBAY_CLIENT_SECRET: optionalString,
   EBAY_OAUTH_TOKEN: optionalString,
   ADMIN_TOKEN: optionalString,
+  ZARINPAL_MERCHANT_ID: optionalString,
+  ZARINPAL_MODE: optionalString.pipe(z.enum(["sandbox", "production"]).optional()).transform((v) => v ?? "sandbox"),
+  ZARINPAL_BASE_URL: optionalString.pipe(z.string().url().optional()),
 });
 
 type Parsed = z.infer<typeof schema>;
@@ -56,6 +59,9 @@ function parse(): Env {
       EBAY_CLIENT_SECRET: e.EBAY_CLIENT_SECRET?.trim() || undefined,
       EBAY_OAUTH_TOKEN: e.EBAY_OAUTH_TOKEN?.trim() || undefined,
       ADMIN_TOKEN: e.ADMIN_TOKEN?.trim() || undefined,
+      ZARINPAL_MERCHANT_ID: e.ZARINPAL_MERCHANT_ID?.trim() || undefined,
+      ZARINPAL_MODE: e.ZARINPAL_MODE?.trim() === "production" ? "production" : "sandbox",
+      ZARINPAL_BASE_URL: undefined,
     };
   }
   return Object.freeze({
