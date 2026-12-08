@@ -1,0 +1,122 @@
+{
+  "usdIrr": 2900000,
+  "products": [
+    {
+      "store": "amazon",
+      "externalId": "B0E2E00001",
+      "title": "Samsung 990 PRO 1TB NVMe M.2 Internal SSD",
+      "titleFa": "حافظه SSD سامسونگ ۹۹۰ پرو ۱ ترابایت",
+      "descriptionFa": "حافظه NVMe پرسرعت برای کامپیوتر و کنسول؛ مناسب بازی و کارهای حرفه‌ای.",
+      "image": "https://m.media-amazon.com/images/I/e2e-ssd-990pro.jpg",
+      "url": "https://www.amazon.com/dp/B0E2E00001",
+      "priceUsd": 89.99,
+      "rating": 4.8,
+      "reviews": 12840,
+      "category": "storage"
+    },
+    {
+      "store": "aliexpress",
+      "externalId": "1005006000001",
+      "title": "Wireless Earbuds Bluetooth 5.3 ANC Noise Cancelling",
+      "titleFa": "ایربادز بی‌سیم بلوتوث ۵.۳ با نویز کنسلینگ",
+      "descriptionFa": "ایربادز بی‌سیم سبک با حذف نویز فعال و باتری بلندمدت.",
+      "image": "https://ae01.alicdn.com/kf/e2e-earbuds.jpg",
+      "url": "https://www.aliexpress.com/item/1005006000001.html",
+      "priceUsd": 14.5,
+      "rating": 4.5,
+      "reviews": 3210,
+      "category": "audio"
+    },
+    {
+      "store": "amazon",
+      "externalId": "B0E2E00003",
+      "title": "Logitech MX Master 3S Wireless Performance Mouse",
+      "titleFa": "ماوس بی‌سیم لاجیتک MX Master 3S",
+      "descriptionFa": "ماوس ارگونومیک بی‌سیم با حسگر دقیق برای کار حرفه‌ای.",
+      "image": "https://m.media-amazon.com/images/I/e2e-mx-master.jpg",
+      "url": "https://www.amazon.com/dp/B0E2E00003",
+      "priceUsd": 79.99,
+      "rating": 4.7,
+      "reviews": 9050,
+      "category": "peripherals"
+    }
+  ],
+  "blocked": [
+    {
+      "store": "amazon",
+      "externalId": "B0E2E0BAD01",
+      "title": "ELF BAR BC5000 Disposable Vape Device 5000 Puffs",
+      "titleFa": null,
+      "descriptionFa": null,
+      "image": "https://m.media-amazon.com/images/I/e2e-vape.jpg",
+      "url": "https://www.amazon.com/dp/B0E2E0BAD01",
+      "priceUsd": 12.99,
+      "rating": 4.1,
+      "reviews": 800,
+      "category": null
+    },
+    {
+      "store": "amazon",
+      "externalId": "B0E2E0BAD02",
+      "title": "Samsung 65 inch QLED 4K Smart TV",
+      "titleFa": null,
+      "descriptionFa": null,
+      "image": "https://m.media-amazon.com/images/I/e2e-tv65.jpg",
+      "url": "https://www.amazon.com/dp/B0E2E0BAD02",
+      "priceUsd": 649.99,
+      "rating": 4.4,
+      "reviews": 5400,
+      "category": null
+    },
+    {
+      "store": "amazon",
+      "externalId": "B0E2E0BAD03",
+      "title": "Samsung 65-Inch Class QLED 4K Smart TV",
+      "titleFa": null,
+      "descriptionFa": null,
+      "image": "https://m.media-amazon.com/images/I/e2e-tv65b.jpg",
+      "url": "https://www.amazon.com/dp/B0E2E0BAD03",
+      "priceUsd": 699.99,
+      "rating": 4.4,
+      "reviews": 5400,
+      "category": null
+    }
+  ],
+  "rails": [
+    {
+      "id": "aliexpress-audio",
+      "store": "aliexpress",
+      "query": "wireless earbuds anc"
+    },
+    {
+      "id": "amazon-storage",
+      "store": "amazon",
+      "query": "nvme ssd 1tb"
+    },
+    {
+      "id": "aliexpress-charging",
+      "store": "aliexpress",
+      "query": "gan usb c charger 65w"
+    },
+    {
+      "id": "amazon-coffee",
+      "store": "amazon",
+      "query": "nespresso vertuo"
+    },
+    {
+      "id": "aliexpress-keyboards",
+      "store": "aliexpress",
+      "query": "mechanical keyboard wireless"
+    },
+    {
+      "id": "aliexpress-wearables",
+      "store": "aliexpress",
+      "query": "smart watch amoled"
+    },
+    {
+      "id": "aliexpress-gaming",
+      "store": "aliexpress",
+      "query": "wireless game controller"
+    }
+  ]
+}
