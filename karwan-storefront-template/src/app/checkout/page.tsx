@@ -39,6 +39,31 @@ export default function CheckoutPage() {
     notes: "",
   });
 
+  const [signedIn, setSignedIn] = useState(false);
+  // Signed-in customers: prefill from the profile + most recent order. Only fields the visitor has not
+  // touched yet are filled, so nothing they typed is overwritten. (The order's owner is set server-side.)
+  useEffect(() => {
+    const ctrl = new AbortController();
+    fetch("/api/account/checkout-profile", { cache: "no-store", signal: ctrl.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { signedIn?: boolean; prefill?: Record<string, string> } | null) => {
+        if (!j?.signedIn || !j.prefill) return;
+        const p = j.prefill;
+        setSignedIn(true);
+        setForm((f) => ({
+          ...f,
+          email: f.email || p.email || "",
+          phone: f.phone || p.phone || "",
+          receiver: f.receiver || p.receiver || "",
+          address: f.address || p.address || "",
+          postalCode: f.postalCode || p.postalCode || "",
+          city: p.city && f.city === "تهران" && !f.address ? p.city : f.city,
+        }));
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, []);
+
   useEffect(() => {
     fetch("/api/fx")
       .then((r) => (r.ok ? r.json() : null))
@@ -178,6 +203,11 @@ export default function CheckoutPage() {
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_360px]">
         <div className="rounded-xl border border-border bg-card p-6">
+          {step === 1 && signedIn && (
+            <p data-testid="checkout-prefilled" className="mb-4 rounded-xl bg-saffron/10 px-4 py-2.5 text-xs text-ink">
+              اطلاعات حساب شما در فرم وارد شد؛ در صورت نیاز ویرایش کنید.
+            </p>
+          )}
           {step === 1 && (
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="ایمیل" ltr value={form.email} onChange={(v) => setForm({ ...form, email: v })} placeholder="you@email.com" required />
@@ -190,7 +220,7 @@ export default function CheckoutPage() {
                   onChange={(e) => setForm({ ...form, city: e.target.value })}
                   className="mt-1.5 h-11 w-full rounded-xl border border-border bg-paper px-3 text-sm outline-none focus:border-saffron"
                 >
-                  {CITIES.map((c) => (
+                  {(CITIES.includes(form.city) ? CITIES : [form.city, ...CITIES]).map((c) => (
                     <option key={c}>{c}</option>
                   ))}
                 </select>

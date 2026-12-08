@@ -1,7 +1,7 @@
 "use client";
 
 // Track — order status by KRW- code + email with a 7-stage progress line + event timeline.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { CreditCard, Loader2, PackageSearch } from "lucide-react";
@@ -45,6 +45,15 @@ function TrackInner() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // signed-in customers do not need the email for their own orders (the server checks ownership)
+  const [signedIn, setSignedIn] = useState(false);
+  useEffect(() => {
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { customer: unknown } | null) => setSignedIn(!!d?.customer))
+      .catch(() => {});
+  }, []);
+
   const [payBusy, setPayBusy] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
 
@@ -56,7 +65,7 @@ function TrackInner() {
       const r = await fetch("/api/payments/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: data.code, email: email.trim() }),
+        body: JSON.stringify({ code: data.code, ...(email.trim() ? { email: email.trim() } : {}) }),
       });
       const json = await r.json().catch(() => ({}));
       if (!r.ok || !json.url) throw new Error(json.error ?? "شروع پرداخت ممکن نشد.");
@@ -68,11 +77,13 @@ function TrackInner() {
   };
 
   const lookup = async () => {
-    if (!code.trim() || !email.includes("@") || busy) return;
+    if (!code.trim() || busy) return;
+    if (!email.trim() && !signedIn) return;
+    if (email.trim() && !email.includes("@")) return;
     setBusy(true);
     setError(null);
     try {
-      const qs = new URLSearchParams({ code: code.trim(), email: email.trim() });
+      const qs = new URLSearchParams({ code: code.trim(), ...(email.trim() ? { email: email.trim() } : {}) });
       const r = await fetch(`/api/orders?${qs.toString()}`);
       const json = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(json.error ?? "سفارش پیدا نشد.");
@@ -91,7 +102,11 @@ function TrackInner() {
   return (
     <div dir="rtl" className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
       <h1 className="text-3xl font-bold text-ink">رهگیری سفارش</h1>
-      <p className="mt-2 text-sm text-muted-foreground">کد سفارش و ایمیل ثبت‌شده هنگام خرید را وارد کنید.</p>
+      <p className="mt-2 text-sm text-muted-foreground">
+        {signedIn
+          ? "کد سفارش را وارد کنید؛ برای سفارش‌های حساب خودتان نیازی به ایمیل نیست."
+          : "کد سفارش و ایمیل ثبت‌شده هنگام خرید را وارد کنید."}
+      </p>
 
       <div className="mt-8 grid max-w-2xl gap-3 sm:grid-cols-[1fr_1fr_auto]">
         <input
@@ -109,7 +124,7 @@ function TrackInner() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && void lookup()}
-          placeholder="you@email.com"
+          placeholder={signedIn ? "اختیاری (وارد شده‌اید)" : "you@email.com"}
           aria-label="ایمیل ثبت‌شده در سفارش"
           className={inputCls}
         />

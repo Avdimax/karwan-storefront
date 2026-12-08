@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
 import { assertE2eUrl, resolveE2eDatabaseUrl } from "./db.mjs";
 import { startFakeZarinpal } from "./fake-zarinpal.mjs";
+import { startFakeSms } from "./fake-sms.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const port = process.env.E2E_PORT ?? "3100";
@@ -32,6 +33,14 @@ const zpPort = Number(process.env.E2E_ZARINPAL_PORT ?? 3199);
 env.ZARINPAL_MERCHANT_ID = "e2e00000-0000-4000-8000-000000000000";
 env.ZARINPAL_MODE = "sandbox";
 env.ZARINPAL_BASE_URL = `http://localhost:${zpPort}`;
+
+// Customer sign-in: Kavenegar provider pointed at a local fake (E2E_SMS_PORT 3198, must match e2e/support.ts).
+const smsPort = Number(process.env.E2E_SMS_PORT ?? 3198);
+env.AUTH_SECRET = "e2e-auth-secret-0123456789abcdef0123456789abcdef";
+env.SMS_PROVIDER = "kavenegar";
+env.SMS_BASE_URL = `http://localhost:${smsPort}`;
+env.KAVENEGAR_API_KEY = "e2e-kavenegar-key";
+env.KAVENEGAR_TEMPLATE = "karwan-otp";
 
 function run(args, cwd, extraEnv = {}) {
   const r = spawnSync(nodeBin, args, { cwd, env: { ...env, ...extraEnv }, stdio: "inherit" });
@@ -131,6 +140,8 @@ if (process.env.E2E_SKIP_BUILD === "1" && existsSync(buildId)) {
 // ---------- start ----------
 const fakeZarinpal = startFakeZarinpal(zpPort);
 console.log(`[e2e] fake ZarinPal gateway on :${zpPort}`);
+const fakeSms = startFakeSms(smsPort);
+console.log(`[e2e] fake SMS provider on :${smsPort}`);
 const server = spawn(nodeBin, [nextBin, "start", "-p", port], {
   cwd: stage,
   env: { ...env, NODE_ENV: "production", NODE_OPTIONS: nodeOptions },
@@ -138,11 +149,13 @@ const server = spawn(nodeBin, [nextBin, "start", "-p", port], {
 });
 const stop = () => {
   fakeZarinpal.close();
+  fakeSms.close();
   server.kill("SIGTERM");
 };
 process.on("SIGTERM", stop);
 process.on("SIGINT", stop);
 server.on("exit", (code) => {
   fakeZarinpal.close();
+  fakeSms.close();
   process.exit(code ?? 0);
 });

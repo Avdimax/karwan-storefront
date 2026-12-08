@@ -48,6 +48,24 @@ export function rateLimit(req: Request, opts: RateLimitOptions): NextResponse | 
   );
 }
 
+/**
+ * Same fixed window, keyed by an arbitrary string (e.g. a phone number) instead of the client IP.
+ * Returns null when allowed, or the seconds until the window resets. In-memory like the rest of this
+ * module: DB-backed caps (see src/lib/auth/otp.ts) back it up across processes.
+ */
+export function rateLimitKey(bucket: string, key: string, limit: number, windowMs: number): number | null {
+  const now = Date.now();
+  const k = `${bucket}#${key}`;
+  const w = store.get(k);
+  if (!w || w.resetAt <= now) {
+    store.set(k, { count: 1, resetAt: now + windowMs });
+    return null;
+  }
+  w.count += 1;
+  if (w.count <= limit) return null;
+  return Math.max(1, Math.ceil((w.resetAt - now) / 1000));
+}
+
 /** test helper */
 export function __resetRateLimits(): void {
   store.clear();
