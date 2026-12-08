@@ -120,3 +120,89 @@ jobs:
             karwan-storefront-template/playwright-report/
             karwan-storefront-template/test-results/
           retention-days: 14
+
+  docker:
+    # Builds the production image and boots it against a throwaway Postgres: proves the Linux-only
+    # parts (Prisma engine + OpenSSL, sharp, file permissions, entrypoint, HEALTHCHECK) actually work.
+    runs-on: ubuntu-24.04
+    needs: verify
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: karwan
+          POSTGRES_PASSWORD: karwan
+          POSTGRES_DB: karwan_docker
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U karwan -d karwan_docker"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      IMAGE: karwan:ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: >
+          docker build
+          --build-arg NEXT_PUBLIC_SITE_URL=https://karwan.example
+          --build-arg GIT_SHA=${GITHUB_SHA::7}
+          -t "$IMAGE" karwan-storefront-template
+
+      # Dummy-but-valid production config. No SMS is sent and no payment is made: nothing requests a code.
+      - name: Write runtime env
+        run: |
+          cat > docker.env <<'ENV'
+          DATABASE_URL=postgresql://karwan:karwan@127.0.0.1:5432/karwan_docker?schema=public
+          AUTH_SECRET=ci-only-auth-secret-0123456789abcdef
+          SMS_PROVIDER=kavenegar
+          KAVENEGAR_API_KEY=ci-dummy
+          KAVENEGAR_TEMPLATE=ci-dummy
+          ENV
+
+      - name: Migrate-only command applies migrations and exits
+        run: docker run --rm --network host --env-file docker.env "$IMAGE" migrate
+
+      - name: Start container
+        run: docker run -d --name karwan --network host --env-file docker.env "$IMAGE"
+
+      - name: Wait for /api/health
+        run: |
+          for i in $(seq 1 60); do
+            body=$(curl -fsS http://127.0.0.1:3000/api/health || true)
+            if echo "$body" | grep -q '"ok":true'; then echo "healthy: $body"; exit 0; fi
+            sleep 2
+          done
+          echo "never became healthy"; exit 1
+
+      - name: Smoke-check pages and container
+        run: |
+          set -e
+          for path in / /robots.txt /sitemap.xml /login; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:3000$path")
+            echo "$path -> $code"; test "$code" = 200
+          done
+          curl -sI http://127.0.0.1:3000/ | grep -i '^strict-transport-security'
+          uid=$(docker exec karwan id -u); echo "uid=$uid"; test "$uid" != 0
+          # Docker's own HEALTHCHECK (start-period 60s, interval 30s) should report healthy.
+          for i in $(seq 1 45); do
+            s=$(docker inspect -f '{{.State.Health.Status}}' karwan); echo "docker health: $s"
+            [ "$s" = healthy ] && exit 0; sleep 3
+          done
+          exit 1
+
+      - name: Missing config makes startup fail clearly
+        run: |
+          set +e
+          out=$(docker run --rm --network host -e DATABASE_URL=postgresql://karwan:karwan@127.0.0.1:5432/karwan_docker "$IMAGE" 2>&1)
+          code=$?
+          echo "$out" | tail -20; echo "exit=$code"
+          test "$code" -ne 0 && echo "$out" | grep -q AUTH_SECRET
+
+      - name: Container logs
+        if: always()
+        run: docker logs karwan 2>&1 | tail -200 || true
