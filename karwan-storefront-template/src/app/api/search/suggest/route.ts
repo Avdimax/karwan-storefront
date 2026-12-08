@@ -75,7 +75,7 @@ export async function GET(req: NextRequest) {
     const rows = await db.productCache
       .findMany({
         where: {
-          AND: terms.map((t) => ({ title: { contains: t } })),
+          AND: terms.map((t) => ({ title: { contains: t, mode: "insensitive" as const } })),
           priceUsd: { gt: 0 },
           NOT: { externalId: { startsWith: "KRW-" } }, // never suggest curated placeholders
           image: { startsWith: "https://" },

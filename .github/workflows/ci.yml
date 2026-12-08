@@ -15,8 +15,22 @@ jobs:
       run:
         working-directory: karwan-storefront-template
     env:
-      DATABASE_URL: file:./ci.db
+      DATABASE_URL: postgresql://karwan:karwan@localhost:5432/karwan_ci?schema=public
       NEXT_TELEMETRY_DISABLED: "1"
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: karwan
+          POSTGRES_PASSWORD: karwan
+          POSTGRES_DB: karwan_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U karwan -d karwan_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -39,8 +53,10 @@ jobs:
       - name: Unit tests
         run: npm test
 
-      - name: Create CI database
-        run: npx prisma db push --skip-generate
+      # Apply the committed migrations (same path as production). Vitest does not touch the
+      # DB, but `next build` prerenders /sitemap.xml, which queries it.
+      - name: Apply migrations
+        run: npx prisma migrate deploy
 
       - name: Build
         run: npx next build
@@ -56,6 +72,23 @@ jobs:
     env:
       CI: "true"
       NEXT_TELEMETRY_DISABLED: "1"
+      # Dedicated e2e database; e2e/serve.mjs wipes it, runs `prisma migrate deploy` and seeds fixtures.
+      # (Name must contain "e2e" or the runner refuses to start.)
+      E2E_DATABASE_URL: postgresql://karwan:karwan@localhost:5432/karwan_e2e?schema=public
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: karwan
+          POSTGRES_PASSWORD: karwan
+          POSTGRES_DB: karwan_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U karwan -d karwan_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -72,8 +105,8 @@ jobs:
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 
-      # The Playwright webServer (e2e/serve.mjs) creates db/e2e.db from the current
-      # schema, seeds fixtures, builds the app and serves it on :3100. No live store
+      # The Playwright webServer (e2e/serve.mjs) resets the Postgres e2e database, applies the
+      # migrations, seeds fixtures, builds the app and serves it on :3100. No live store
       # data, API keys or external network are used by the tests.
       - name: E2E tests
         run: npx playwright test

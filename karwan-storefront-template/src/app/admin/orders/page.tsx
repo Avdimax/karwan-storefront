@@ -38,10 +38,10 @@ export default async function AdminOrdersPage({
   const searchWhere: Prisma.OrderWhereInput = q
     ? {
         OR: [
-          { code: { contains: q } },
-          { email: { contains: q } },
-          { phone: { contains: q } },
-          { receiver: { contains: q } },
+          { code: { contains: q, mode: "insensitive" } },
+          { email: { contains: q, mode: "insensitive" } },
+          { phone: { contains: q, mode: "insensitive" } },
+          { receiver: { contains: q, mode: "insensitive" } },
         ],
       }
     : {};

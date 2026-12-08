@@ -33,7 +33,7 @@ export default defineConfig({
       use: { ...devices["Pixel 7"] },
     },
   ],
-  // serve.mjs: fresh e2e DB (current schema + fixtures) -> staged production build -> next start.
+  // serve.mjs: wiped Postgres e2e DB (E2E_DATABASE_URL; migrate deploy + fixtures) -> staged production build -> next start.
   webServer: {
     command: "node e2e/serve.mjs",
     url: `http://localhost:${PORT}/robots.txt`,

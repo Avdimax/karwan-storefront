@@ -1,5 +1,6 @@
 // Starts the app for Playwright (used as `webServer.command`):
-//   1. fresh SQLite DB (db/e2e.db) from the CURRENT prisma schema, then seeded with fixtures
+//   1. empty PostgreSQL schema in the e2e database (E2E_DATABASE_URL, default: `karwan_e2e` on the
+//      server of DATABASE_URL; the name must contain "e2e"), `prisma migrate deploy`, then fixtures
 //   2. stages a copy of the app under .next/e2e-app (own dist dir => never touches the
 //      user's `next dev` on :3000 or its lock / .next/dev)
 //   3. production build + `next start -p PORT`
@@ -9,16 +10,18 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
+import { assertE2eUrl, resolveE2eDatabaseUrl } from "./db.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const port = process.env.E2E_PORT ?? "3100";
-const dbFile = join(root, "db", "e2e.db");
+const dbUrl = resolveE2eDatabaseUrl(root);
+const dbInfo = assertE2eUrl(dbUrl); // throws (=> webServer fails) unless the database name contains "e2e"
 const stage = join(root, ".next", "e2e-app");
 const nodeBin = process.execPath;
 const nextBin = join(root, "node_modules", "next", "dist", "bin", "next");
 const prismaBin = join(root, "node_modules", "prisma", "build", "index.js");
 
-const env = { ...process.env, DATABASE_URL: `file:${dbFile}`, NEXT_TELEMETRY_DISABLED: "1" };
+const env = { ...process.env, DATABASE_URL: dbUrl, NEXT_TELEMETRY_DISABLED: "1" };
 for (const k of ["ANTHROPIC_API_KEY", "EBAY_CLIENT_ID", "EBAY_CLIENT_SECRET", "EBAY_OAUTH_TOKEN", "NEXT_PUBLIC_SITE_URL"]) {
   delete env[k];
 }
@@ -32,14 +35,39 @@ function run(args, cwd, extraEnv = {}) {
 }
 
 // ---------- 1. database ----------
-mkdirSync(dirname(dbFile), { recursive: true });
-for (const s of ["", "-journal", "-wal", "-shm"]) rmSync(dbFile + s, { force: true });
-// The DB file was deleted above, so a plain push onto a brand-new file applies the current schema
-// (no destructive flags needed; this never touches db/custom.db or any other database).
-run([prismaBin, "db", "push", "--skip-generate"], root);
+// Create the e2e database if it does not exist yet (via the maintenance DB), then wipe its schema.
+// Both steps are guarded by assertE2eUrl() above: only a database whose name contains "e2e" is touched.
+{
+  const admin = new URL(dbUrl);
+  admin.pathname = "/postgres";
+  admin.search = "";
+  const p = new PrismaClient({ datasources: { db: { url: admin.toString() } } });
+  try {
+    const found = await p.$queryRawUnsafe("SELECT 1 AS x FROM pg_database WHERE datname = $1", dbInfo.name);
+    if (found.length === 0) {
+      await p.$executeRawUnsafe(`CREATE DATABASE "${dbInfo.name}"`);
+      console.log(`[e2e] created database ${dbInfo.name}`);
+    }
+  } catch (e) {
+    console.warn(`[e2e] could not check/create database ${dbInfo.name} (continuing): ${e.message}`);
+  } finally {
+    await p.$disconnect();
+  }
+}
+{
+  const p = new PrismaClient({ datasources: { db: { url: dbUrl } } });
+  try {
+    await p.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${dbInfo.schema}" CASCADE`);
+    await p.$executeRawUnsafe(`CREATE SCHEMA "${dbInfo.schema}"`);
+  } finally {
+    await p.$disconnect();
+  }
+}
+// Apply the committed migrations onto the empty schema (same path as production).
+run([prismaBin, "migrate", "deploy"], root);
 
 const data = JSON.parse(readFileSync(join(root, "e2e", "data", "fixtures.json"), "utf8"));
-const prisma = new PrismaClient({ datasources: { db: { url: env.DATABASE_URL } } });
+const prisma = new PrismaClient({ datasources: { db: { url: dbUrl } } });
 const now = new Date();
 await prisma.fxRate.create({ data: { usdIrr: data.usdIrr, source: "e2e-fixture", fetchedAt: now } });
 for (const p of [...data.products, ...data.blocked]) {
@@ -63,7 +91,7 @@ for (const r of data.rails) {
   });
 }
 await prisma.$disconnect();
-console.log(`[e2e] database ready: ${dbFile}`);
+console.log(`[e2e] database ready: ${dbInfo.name} @ ${dbInfo.host}`);
 
 // ---------- 2. staged app + 3. build ----------
 const nodeOptions = `--require ${JSON.stringify(join(root, "e2e", "block-network.cjs"))}`;
