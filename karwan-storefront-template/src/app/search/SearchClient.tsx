@@ -2,11 +2,10 @@
 
 // Smart-search results client — products above the fold, collapsible engine receipt,
 // sticky desktop filters, and Vaul mobile filter bottom sheet.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  ChevronDown,
   Compass,
   Filter,
   Info,
@@ -14,14 +13,8 @@ import {
   RotateCcw,
   ShieldAlert,
   SlidersHorizontal,
-  Sparkles,
   X,
 } from "lucide-react";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
 import {
   Drawer,
   DrawerClose,
@@ -40,18 +33,18 @@ import {
   type SearchResponse,
   type StoreId,
 } from "@/components/storefront/shared";
-import { ProductCard, ProductCardSkeleton } from "@/components/kit/ProductCard";
+import { ProductTile, ProductTileSkeleton } from "@/components/kit/ProductTile";
 
 const STORE_IDS: StoreId[] = ["amazon", "ebay", "aliexpress"];
 type SortKey = "match" | "priceAsc" | "priceDesc" | "rating";
 
-function parseStoresParam(raw: string | null): Set<StoreId> {
-  if (!raw) return new Set(STORE_IDS);
+function parseStoresParam(raw: string | null, available: StoreId[] = STORE_IDS): Set<StoreId> {
+  if (!raw) return new Set(available);
   const parsed = raw
     .split(",")
     .map((s) => s.trim())
-    .filter((s): s is StoreId => STORE_IDS.includes(s as StoreId));
-  return new Set(parsed.length > 0 ? parsed : STORE_IDS);
+    .filter((s): s is StoreId => available.includes(s as StoreId));
+  return new Set(parsed.length > 0 ? parsed : available);
 }
 
 const SORT_OPTIONS: Array<{ key: SortKey; labelFa: string }> = [
@@ -64,6 +57,7 @@ const SORT_OPTIONS: Array<{ key: SortKey; labelFa: string }> = [
 const RATING_OPTIONS = [0, 3.5, 4, 4.5] as const;
 
 interface FilterControlsProps {
+  stores: StoreId[];
   idPrefix: string;
   storeSel: Set<StoreId>;
   onToggleStore: (store: StoreId, checked: boolean) => void;
@@ -79,6 +73,7 @@ interface FilterControlsProps {
 }
 
 function FilterControls({
+  stores,
   idPrefix,
   storeSel,
   onToggleStore,
@@ -125,7 +120,7 @@ function FilterControls({
           فروشگاه مبدأ
         </legend>
         <div className="mt-2 space-y-2">
-          {STORE_IDS.map((s) => {
+          {stores.map((s) => {
             const checkboxId = `${idPrefix}-store-${s}`;
             const meta = STORE_META[s];
             return (
@@ -247,60 +242,64 @@ function FilterControls({
   );
 }
 
-export function SearchClient() {
+export function SearchClient({ stores }: { stores: StoreId[] }) {
   const params = useSearchParams();
   const router = useRouter();
   const q = params.get("q") ?? "";
   const storesParam = params.get("stores");
 
   const [data, setData] = useState<SearchResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => Boolean(q));
   const [error, setError] = useState<string | null>(null);
-  const [receiptOpen, setReceiptOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const [storeSel, setStoreSel] = useState<Set<StoreId>>(() =>
-    parseStoresParam(storesParam)
+    parseStoresParam(storesParam, stores)
   );
   const [maxPrice, setMaxPrice] = useState<number | null>(null);
   const [minRating, setMinRating] = useState(0);
   const [sort, setSort] = useState<SortKey>("match");
 
-  useEffect(() => {
-    setStoreSel(parseStoresParam(storesParam));
-  }, [storesParam]);
+  // keep the store filter in sync with ?stores= (adjust state during render, no effect)
+  const [syncedParam, setSyncedParam] = useState(storesParam);
+  if (syncedParam !== storesParam) {
+    setSyncedParam(storesParam);
+    setStoreSel(parseStoresParam(storesParam, stores));
+  }
 
-  const run = useCallback(async (query: string, sel: StoreId[]) => {
-    setLoading(true);
+  // a new query resets the request state during render (not in an effect)
+  const [requestedQ, setRequestedQ] = useState(q);
+  if (requestedQ !== q) {
+    setRequestedQ(q);
+    setLoading(Boolean(q));
     setError(null);
-    try {
-      const r = await fetch("/api/search", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          query,
-          limit: 12,
-          translateTop: 24,
-          stores: sel.length === 3 ? undefined : sel,
-        }),
-      });
-      const json = (await r.json()) as SearchResponse & { error?: string };
-      if (!r.ok || json.error) setError(json.error ?? `خطا در جست‌وجو (${r.status})`);
-      else setData(json);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "خطای ارتباط با سرور");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  }
 
+  // fetch results for the current query; aborted when the query changes or the page unmounts
+  const storesKey = stores.join(",");
   useEffect(() => {
-    if (!q) {
-      setLoading(false);
-      return;
-    }
-    void run(q, STORE_IDS);
-  }, [q, run]);
+    if (!q) return;
+    const ctrl = new AbortController();
+    fetch("/api/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: ctrl.signal,
+      body: JSON.stringify({ query: q, limit: 12, translateTop: 24, stores: storesKey.split(",") }),
+    })
+      .then(async (r) => {
+        const json = (await r.json()) as SearchResponse & { error?: string };
+        if (!r.ok || json.error) setError(json.error ?? `خطا در جست‌وجو (${r.status})`);
+        else setData(json);
+      })
+      .catch((e: unknown) => {
+        if (ctrl.signal.aborted) return;
+        setError(e instanceof Error ? e.message : "خطای ارتباط با سرور");
+      })
+      .finally(() => {
+        if (!ctrl.signal.aborted) setLoading(false);
+      });
+    return () => ctrl.abort();
+  }, [q, storesKey]);
 
   const items = useMemo(() => {
     if (!data) return [];
@@ -316,7 +315,7 @@ export function SearchClient() {
 
   const usdIrr = data?.fx.usdIrr ?? null;
   const activeFilterCount =
-    (storeSel.size < STORE_IDS.length ? 1 : 0) +
+    (storeSel.size < stores.length ? 1 : 0) +
     (maxPrice !== null ? 1 : 0) +
     (minRating > 0 ? 1 : 0) +
     (sort !== "match" ? 1 : 0);
@@ -331,7 +330,7 @@ export function SearchClient() {
   };
 
   const resetFilters = () => {
-    setStoreSel(new Set(STORE_IDS));
+    setStoreSel(new Set(stores));
     setMaxPrice(null);
     setMinRating(0);
     setSort("match");
@@ -340,15 +339,11 @@ export function SearchClient() {
   return (
     <div dir="rtl" className="font-fa min-h-[70vh]">
       {/* Compact Search Header — keeps products immediately above the fold */}
-      <div className="border-b border-line-dark bg-grid-dark bg-ink">
-        <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-6">
+      <div className="border-b border-border bg-white">
+        <div className="mx-auto max-w-[1500px] px-4 py-3 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-gold">
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                جست‌وجوی زنده در فروشگاه‌های جهانی
-              </p>
-              <h1 className="mt-1 text-xl font-bold text-paper sm:text-2xl">
+              <h1 className="text-base font-bold text-ink sm:text-lg">
                 {q ? (
                   <span>نتایج برای «{q}»</span>
                 ) : (
@@ -357,13 +352,9 @@ export function SearchClient() {
               </h1>
             </div>
             {data && (
-              <div className="flex flex-wrap items-center gap-2 text-xs text-paper/75">
-                <span className="rounded-full border border-line-dark bg-ink-soft px-3 py-1">
-                  {toPersianDigits(items.length)} کالا
-                </span>
-                <span className="rounded-full border border-gold/30 bg-ink-soft px-3 py-1 text-gold-bright">
-                  نرخ لحظه‌ای: {fmtTomanFa(data.fx.usdIrr)}
-                </span>
+              <div className="flex flex-wrap items-center gap-3 text-[13px] text-muted-foreground">
+                <span>{toPersianDigits(items.length)} کالا</span>
+                <span>هر دلار: <span className="font-semibold text-ink">{fmtTomanFa(data.fx.usdIrr)}</span></span>
               </div>
             )}
           </div>
@@ -371,7 +362,7 @@ export function SearchClient() {
             <button
               type="button"
               onClick={() => router.push("/")}
-              className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-full border border-gold/50 px-5 py-2 text-xs font-semibold text-gold-bright transition-colors hover:bg-gold hover:text-ink"
+              className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-saffron px-5 py-2 text-xs font-bold text-ink transition-colors hover:bg-gold-bright"
             >
               بازگشت به جست‌وجوی صفحه اصلی
             </button>
@@ -379,7 +370,7 @@ export function SearchClient() {
         </div>
       </div>
 
-      <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-7">
+      <div className="mx-auto max-w-[1500px] px-3 py-4 sm:px-6 sm:py-5">
         {/* Blocked Policy / Out-of-Scope Guidance Card */}
         {!loading && data?.blocked ? (
           <section
@@ -490,6 +481,7 @@ export function SearchClient() {
               </DrawerHeader>
               <div className="overflow-y-auto px-4 py-4">
                 <FilterControls
+                  stores={stores}
                   idPrefix="mobile"
                   storeSel={storeSel}
                   onToggleStore={handleToggleStore}
@@ -539,113 +531,12 @@ export function SearchClient() {
           </div>
         </div>
 
-        {/* Collapsible Engine Receipt — closed by default so products appear immediately */}
-        {data && (
-          <Collapsible
-            open={receiptOpen}
-            onOpenChange={setReceiptOpen}
-            className="mb-5 rounded-2xl border border-border bg-card"
-          >
-            <CollapsibleTrigger asChild>
-              <button
-                type="button"
-                className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-2.5 text-right text-xs transition-colors hover:bg-paper-soft/60"
-              >
-                <span className="inline-flex items-center gap-2 font-medium text-ink">
-                  <span className="h-2 w-2 rounded-full bg-live" aria-hidden="true" />
-                  <span>
-                    جزئیات موتور جست‌وجو هوشمند — {toPersianDigits(data.stores.length)} فروشگاه بررسی شد
-                  </span>
-                </span>
-                <span className="inline-flex items-center gap-2 text-[11px] text-muted-foreground">
-                  <span dir="ltr" className="hidden font-mono2 sm:inline">
-                    {data.classified.normalized}
-                  </span>
-                  <ChevronDown
-                    className={`h-4 w-4 text-gold transition-transform duration-200 ${
-                      receiptOpen ? "rotate-180" : ""
-                    }`}
-                    aria-hidden="true"
-                  />
-                </span>
-              </button>
-            </CollapsibleTrigger>
-            <CollapsibleContent className="border-t border-border px-4 py-4">
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div>
-                  <p className="text-[11px] font-semibold text-muted-foreground">
-                    کلیدواژه‌های استخراج‌شده
-                  </p>
-                  <div dir="ltr" className="mt-1.5 flex flex-wrap justify-end gap-1">
-                    {data.classified.keywords.slice(0, 6).map((k) => (
-                      <span
-                        key={k}
-                        className="rounded border border-border bg-paper-soft px-1.5 py-0.5 font-mono2 text-[11px] text-ink"
-                      >
-                        {k}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <p className="text-[11px] font-semibold text-muted-foreground">
-                    دسته و برندها
-                  </p>
-                  <p className="mt-1.5 text-xs text-ink">
-                    {data.classified.category ?? "عمومی"}
-                    {data.classified.brands.length > 0 &&
-                      ` · ${data.classified.brands.join(", ")}`}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] font-semibold text-muted-foreground">
-                    تحلیل سقف بودجه
-                  </p>
-                  <p className="mt-1.5 text-xs text-ink">
-                    {data.classified.priceCapUsd
-                      ? `تا $${data.classified.priceCapUsd}`
-                      : "بدون محدودیت بودجه"}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] font-semibold text-muted-foreground">
-                    خلاصه موتور
-                  </p>
-                  <p dir="ltr" className="mt-1.5 font-mono2 text-[11px] text-muted-foreground">
-                    {data.rawCount} raw → {data.uniqueCount} unique · {data.totalMs}ms
-                  </p>
-                </div>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-3">
-                {data.stores.map((s) => (
-                  <span
-                    key={s.store}
-                    dir="ltr"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 font-mono2 text-[10px] uppercase text-muted-foreground"
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        s.mode === "LIVE"
-                          ? "bg-live"
-                          : s.mode === "SIM"
-                            ? "bg-muted-foreground/50"
-                            : "bg-destructive"
-                      }`}
-                      aria-hidden="true"
-                    />
-                    {STORE_META[s.store].label} {s.mode} {s.ms}ms · {s.fetched}
-                  </span>
-                ))}
-              </div>
-            </CollapsibleContent>
-          </Collapsible>
-        )}
-
-        <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
+        <div className="grid gap-5 lg:grid-cols-[250px_minmax(0,1fr)]">
           {/* Desktop sticky sidebar (hidden < lg) */}
           <aside className="hidden h-max lg:sticky lg:top-40 lg:block">
-            <div className="rounded-2xl border border-border bg-card p-5">
+            <div className="rounded-xl bg-white p-5">
               <FilterControls
+                stores={stores}
                 idPrefix="desktop"
                 storeSel={storeSel}
                 onToggleStore={handleToggleStore}
@@ -677,11 +568,11 @@ export function SearchClient() {
               <div>
                 <p className="mb-4 flex items-center gap-2 text-xs font-medium text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin text-gold" aria-hidden="true" />
-                  در حال جست‌وجوی همزمان در آمازون، ایبی و علی‌اکسپرس و محاسبه قیمت تومانی...
+                  در حال جست‌وجوی همزمان در {stores.map((st) => STORE_META[st].fa).join(" و ")} و محاسبه‌ی قیمت تومانی…
                 </p>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
-                  {Array.from({ length: 8 }).map((_, i) => (
-                    <ProductCardSkeleton key={i} />
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-4 2xl:grid-cols-5">
+                  {Array.from({ length: 10 }).map((_, i) => (
+                    <ProductTileSkeleton key={i} />
                   ))}
                 </div>
               </div>
@@ -706,7 +597,7 @@ export function SearchClient() {
                     {toPersianDigits(items.length)} کالا
                   </span>
                   <span className="text-muted-foreground">برای</span>
-                  <span dir="ltr" className="rounded bg-paper-soft px-2 py-0.5 font-mono2 text-xs text-ink">
+                  <span dir="ltr" className="rounded bg-white px-2 py-0.5 text-xs text-ink">
                     {data.classified.normalized}
                   </span>
                   {activeFilterCount > 0 && (
@@ -737,26 +628,32 @@ export function SearchClient() {
                     )}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
-                    {items.map((item, i) => (
-                      <ProductCard
-                        key={`${item.store}-${item.externalId}`}
-                        item={item}
-                        index={i}
-                        usdIrr={usdIrr}
-                      />
-                    ))}
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-4 2xl:grid-cols-5">
+                    {items
+                      .filter((item) => item.priceUsd !== null && item.priceUsd > 0)
+                      .map((item) => (
+                        <ProductTile
+                          key={`${item.store}-${item.externalId}`}
+                          usdIrr={usdIrr ?? data.fx.usdIrr}
+                          item={{
+                            store: item.store,
+                            externalId: item.externalId,
+                            title: item.title,
+                            titleFa: item.titleFa ?? null,
+                            image: item.image,
+                            priceUsd: item.priceUsd as number,
+                            rating: item.rating ?? null,
+                            reviews: item.reviews ?? null,
+                          }}
+                        />
+                      ))}
                   </div>
                 )}
 
-                {data.warnings.length > 0 && (
-                  <ul className="mt-6 space-y-1">
-                    {data.warnings.map((w) => (
-                      <li key={w} dir="ltr" className="font-mono2 text-[10px] tracking-wide text-muted-foreground">
-                        ⚠ {w}
-                      </li>
-                    ))}
-                  </ul>
+                {data.stores.some((st) => st.mode !== "LIVE") && (
+                  <p className="mt-6 text-xs text-muted-foreground">
+                    نتایج {data.stores.filter((st) => st.mode !== "LIVE").map((st) => STORE_META[st.store].fa).join(" و ")} همین حالا در دسترس نبود و نمایش داده نشده است.
+                  </p>
                 )}
               </>
             )}

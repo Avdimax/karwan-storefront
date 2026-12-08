@@ -108,6 +108,81 @@ function parseSearchPage(html: string, limit: number): RawOffer[] {
   return items;
 }
 
+/** Parse a single /dp/{ASIN} product page. Returns null if title or https image is missing. */
+function parseProductPage(html: string, asin: string): RawOffer | null {
+  // Amazon serves unrelated/recommendation pages for unknown ASINs — the page must name this ASIN.
+  const named =
+    new RegExp(`rel="canonical" href="[^"]*/dp/${asin}`, "i").test(html) ||
+    new RegExp(`ASIN"[^>]*value="${asin}"|value="${asin}"[^>]*name="ASIN"`, "i").test(html);
+  if (!named) return null;
+  const t = html.match(/id="productTitle"[^>]*>([\s\S]*?)<\/span>/);
+  const title = t ? decodeEntities(t[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ")) : "";
+  if (title.length < 3) return null;
+
+  // main image: data-old-hires, else the largest key of data-a-dynamic-image
+  const landing = (html.match(/<img[^>]*id="landingImage"[^>]*>/) || [])[0] || "";
+  let image = (landing.match(/data-old-hires="(https:\/\/[^"]+)"/) || [])[1] || "";
+  if (!image) {
+    const dyn = (landing.match(/data-a-dynamic-image="([^"]+)"/) || [])[1];
+    if (dyn) {
+      try {
+        const map = JSON.parse(decodeEntities(dyn)) as Record<string, [number, number]>;
+        image =
+          Object.entries(map).sort((a, b) => (b[1]?.[0] ?? 0) * (b[1]?.[1] ?? 0) - (a[1]?.[0] ?? 0) * (a[1]?.[1] ?? 0))[0]?.[0] ?? "";
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+  if (!image.startsWith("https://")) return null;
+
+  // price: first USD a-offscreen inside the core price block only (never "other sellers"/ads)
+  let priceUsd: number | null = null;
+  const coreAt = html.search(/id="corePrice(?:_desktop|_feature_div)"|id="apex_desktop"/);
+  if (coreAt >= 0) {
+    const m = html.slice(coreAt, coreAt + 6000).match(/class="a-offscreen">\s*\$([\d.,]+)\s*</);
+    if (m) priceUsd = toNum(m[1]);
+  }
+  if (priceUsd !== null && priceUsd <= 0) priceUsd = null;
+
+  const rating = toNum((html.match(/id="acrPopover"[^>]*title="([\d.]+) out of 5 stars"/) || [])[1]);
+  const reviews = toNum(
+    (html.match(/id="acrCustomerReviewText"[^>]*>\s*\(?([\d,]+)/) ||
+      html.match(/id="acrCustomerReviewText"[^>]*aria-label="([\d,]+)/) ||
+      [])[1]
+  );
+
+  return {
+    store: "amazon",
+    externalId: asin,
+    title,
+    url: `https://www.amazon.com/dp/${asin}`,
+    image,
+    priceUsd: priceUsd !== null ? Math.round(priceUsd * 100) / 100 : null,
+    priceOriginal: priceUsd !== null ? { amount: priceUsd, currency: "USD" } : null,
+    rating,
+    reviews,
+    soldCount: null,
+    sponsored: false,
+  };
+}
+
+/** Single-listing fetch: one request, no retries. Never throws. */
+export async function lookup(id: string): Promise<RawOffer | null> {
+  const asin = id.trim().toUpperCase();
+  if (!/^[A-Z0-9]{10}$/.test(asin)) return null;
+  try {
+    const html = await fetchText(`https://www.amazon.com/dp/${asin}`, {
+      timeoutMs: 15000,
+      retries: 0,
+      headers: { Cookie: "i18n-prefs=USD; lc-main=en_US" },
+    });
+    return parseProductPage(html, asin);
+  } catch {
+    return null;
+  }
+}
+
 export const amazonAdapter: StoreAdapter = {
   id: "amazon",
   label: "Amazon US",

@@ -130,25 +130,8 @@ function filterAndBackfillOffers(
     cleanLive.push(o);
   }
 
-  if (cleanLive.length >= MIN_CAROUSEL_ITEMS) {
-    return { offers: cleanLive.slice(0, CAROUSEL_LIMIT), backfilled: false };
-  }
-
-  // Backfill with curated, reliably priced offers so homepage rails NEVER
-  // display "price on request", restricted items, or empty rows when upstream geo-hides prices.
-  const fallbackPool = curatedFallbackOffers(store, query, CAROUSEL_LIMIT + 4);
-  const merged = [...cleanLive];
-  for (const fb of fallbackPool) {
-    if (merged.length >= CAROUSEL_LIMIT) break;
-    if (!hasCleanPresentation(fb)) continue;
-    const titleKey = fb.title.trim().toLowerCase();
-    if (seenIds.has(fb.externalId) || seenTitles.has(titleKey)) continue;
-    seenIds.add(fb.externalId);
-    seenTitles.add(titleKey);
-    merged.push(fb);
-  }
-
-  return { offers: merged, backfilled: true };
+  // v3: no curated/SIM backfill on consumer surfaces — a thin rail stays thin (or hides).
+  return { offers: cleanLive.slice(0, CAROUSEL_LIMIT), backfilled: false };
 }
 
 function toCarouselItems(
@@ -226,7 +209,7 @@ export async function getCarousel(
   const { offers, backfilled } = filterAndBackfillOffers(
     store,
     query,
-    result.items
+    result.mode === "LIVE" ? result.items.filter((o) => !/^KRW-/.test(o.externalId)) : []
   );
 
   upsertProductCache(offers); // best-effort PDP cache fill

@@ -52,6 +52,12 @@
   --color-gold-bright: var(--gold-bright);
   --color-line-dark: var(--line-dark);
   --color-live: var(--live);
+  --color-lapis: var(--lapis);
+  --color-lapis-2: var(--lapis-2);
+  --color-lapis-deep: var(--lapis-deep);
+  --color-saffron: var(--saffron);
+  --color-turquoise: var(--turquoise);
+  --color-pomegranate: var(--pomegranate);
   /* Stage-1 vertical hub accents */
   --color-hub-electronics: var(--hub-electronics);
   --color-hub-shoes: var(--hub-shoes);
@@ -61,23 +67,29 @@
 
 :root {
   color-scheme: light;
-  --radius: 1rem;
+  --radius: 0.75rem;
 
-  /* ── KARWAN Luxe-App v2 palette: Warm Alabaster + Deep Obsidian + Caravan Gold ── */
-  --ink: #0a0b0d;            /* Deep Obsidian */
-  --ink-soft: #14161a;       /* Raised obsidian surface */
-  --paper: #f6f6f4;          /* Warm Alabaster */
-  --paper-soft: #ecece8;     /* Soft alabaster surface */
-  --gold: #c9a24b;           /* Caravan Gold */
-  --gold-bright: #e6c87e;    /* Gold hover / highlight */
-  --line-dark: #26282e;      /* 1px border on dark */
-  --live: #3ecf8e;           /* Live-fetch signal green */
+  /* ── KARWAN "Lapis & Saffron" palette (visual overhaul v3) ── */
+  --ink: #0f172a;            /* Ink — body text & deepest surfaces */
+  --ink-soft: #16233f;       /* Lapis — header, category bar, dark panels */
+  --lapis: #16233f;
+  --lapis-2: #1f3055;        /* category bar / hover on lapis */
+  --lapis-deep: #0e1729;     /* utility strip, footer */
+  --paper: #edf0f4;          /* Mist — page background */
+  --paper-soft: #e3e8ee;     /* soft surface, chips */
+  --gold: #d9a441;           /* Saffron — primary accent */
+  --gold-bright: #f0c46a;    /* Saffron highlight on dark */
+  --saffron: #d9a441;
+  --turquoise: #1c8c88;      /* live / verified / links */
+  --pomegranate: #c2283a;    /* discounts only */
+  --line-dark: #2a3a5c;      /* 1px border on lapis */
+  --live: #1c8c88;
 
   /* Stage-1 vertical accent tokens */
   --hub-electronics: #0ea5e9;
   --hub-shoes: #f97316;
   --hub-pc: #84cc16;
-  --deal-crimson: #cc0c39;
+  --deal-crimson: #c2283a;
 
   /* shadcn mapping — light theme = Warm Alabaster */
   --background: var(--paper);
@@ -91,12 +103,12 @@
   --secondary: var(--paper-soft);
   --secondary-foreground: var(--ink);
   --muted: var(--paper-soft);
-  --muted-foreground: #686a72;
+  --muted-foreground: #5b6474;
   --accent: var(--paper-soft);
   --accent-foreground: var(--ink);
   --destructive: #d5484d;
-  --border: #e2e2dc;
-  --input: #e2e2dc;
+  --border: #d9dee6;
+  --input: #cfd6e0;
   --ring: var(--gold);
   --chart-1: var(--gold);
   --chart-2: var(--ink);
@@ -109,7 +121,7 @@
   --sidebar-primary-foreground: var(--paper);
   --sidebar-accent: var(--paper-soft);
   --sidebar-accent-foreground: var(--ink);
-  --sidebar-border: #e2e2dc;
+  --sidebar-border: #d9dee6;
   --sidebar-ring: var(--gold);
 }
 
@@ -194,13 +206,16 @@
 
 .font-display-caps:is(:lang(en), [dir="ltr"]) {
   font-family: var(--font-sans-var), var(--font-fa-var), sans-serif;
-  letter-spacing: -0.02em;
-  text-transform: uppercase;
+  letter-spacing: -0.01em;
   line-height: 0.94;
 }
 
+/* v3: mono telemetry labels retired — keep class as tabular sans for legacy markup */
 .font-mono2 {
-  font-family: var(--font-mono-var), ui-monospace, SFMono-Regular, monospace;
+  font-family: var(--font-sans-var), var(--font-fa-var), sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
 }
 
 /* Isolated LTR inline span for USD prices, model numbers, and ASINs inside RTL copy */
@@ -261,10 +276,7 @@
 
 /* Gold gradient text for hero accents */
 .text-gold-grad {
-  background: linear-gradient(115deg, #a87f2e 0%, #e6c87e 45%, #c9a24b 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--saffron);
 }
 
 /* Star glyph (decorative asterisk) */
@@ -317,18 +329,12 @@
 
 /* Fine grid backdrop (light) — blueprint feel */
 .bg-grid-light {
-  background-image:
-    linear-gradient(to right, rgba(10, 11, 13, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(10, 11, 13, 0.045) 1px, transparent 1px);
-  background-size: 44px 44px;
+  background-image: none;
 }
 /* Fine grid backdrop (dark) */
 .bg-grid-dark {
   color-scheme: dark;
-  background-image:
-    linear-gradient(to right, rgba(246, 246, 244, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(246, 246, 244, 0.05) 1px, transparent 1px);
-  background-size: 44px 44px;
+  background-image: none;
 }
 /* Radial glow for dark hero */
 .bg-glow-dark {
@@ -419,4 +425,57 @@
     radial-gradient(circle at 88% 26%, rgba(255, 255, 255, 0.16) 0, rgba(255, 255, 255, 0.16) 1px, transparent 2px),
     radial-gradient(circle at 26% 86%, rgba(255, 255, 255, 0.14) 0, rgba(255, 255, 255, 0.14) 1px, transparent 2.5px),
     radial-gradient(circle at 66% 92%, rgba(255, 255, 255, 0.16) 0, rgba(255, 255, 255, 0.16) 1px, transparent 2px);
+}
+
+
+/* ─────────────────────────────────────────────────────────
+   v3 "Lapis & Saffron" primitives
+   ───────────────────────────────────────────────────────── */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Horizontal carousel track — snap on touch, smooth on wheel */
+.rail-track {
+  display: grid;
+  grid-auto-flow: column;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 0;
+}
+.rail-track > * {
+  scroll-snap-align: start;
+}
+
+/* Hero slider: slides stack, active one crossfades in */
+.hero-slide {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.8s ease, visibility 0s linear 0.8s;
+}
+.hero-slide[data-active="true"] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.8s ease, visibility 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-slide,
+  .hero-slide[data-active="true"] {
+    transition: none;
+  }
+}
+
+/* Hero → page fade that the first card row overlaps */
+.hero-fade {
+  background: linear-gradient(to bottom, transparent 0%, rgba(237, 240, 244, 0.6) 55%, var(--paper) 100%);
+}
+
+/* Persian tile motif — an 8-point star lattice used once, on the search stage */
+.tile-motif {
+  background-color: var(--lapis);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.07' stroke-width='1'%3E%3Cpath d='M28 6l6 16 16 6-16 6-6 16-6-16-16-6 16-6z'/%3E%3Cpath d='M28 14l14 14-14 14-14-14z'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 56px 56px;
 }

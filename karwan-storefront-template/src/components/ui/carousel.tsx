@@ -93,9 +93,15 @@ function Carousel({
     setApi(api)
   }, [api, setApi])
 
+  // Adjust state during render when the embla api first becomes available
+  const [syncedApi, setSyncedApi] = React.useState<CarouselApi>(undefined)
+  if (api !== syncedApi) {
+    setSyncedApi(api)
+    onSelect(api)
+  }
+
   React.useEffect(() => {
     if (!api) return
-    onSelect(api)
     api.on("reInit", onSelect)
     api.on("select", onSelect)
 

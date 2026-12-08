@@ -17,9 +17,8 @@ export function Reveal({
 
   useEffect(() => {
     const el = ref.current;
-    let fallback: ReturnType<typeof setTimeout> | undefined;
     // safety: never leave content hidden — auto-reveal after a beat even if IO never fires
-    fallback = setTimeout(() => setInView(true), 2600 + delay);
+    const fallback = setTimeout(() => setInView(true), 2600 + delay);
     const io = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {

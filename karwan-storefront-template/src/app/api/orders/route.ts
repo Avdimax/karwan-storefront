@@ -1,140 +1,148 @@
-// Orders API — create at checkout, list by email (account), get by code (track).
+// Orders API — POST creates an order priced entirely server-side;
+// GET returns ONE order, only when both code and email match.
+import { randomInt } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { evaluateOffer, isBlockedDecision } from "@/lib/catalog/guardrail";
+import { rateLimit } from "@/lib/rate-limit";
+import { buildQuote, quoteLineSchema } from "@/lib/quote";
+import { NOT_FOUND_FA, findOrderByCodeAndEmail, publicItems } from "./_lookup";
 
-interface IncomingItem {
-  store: string;
-  externalId: string;
-  title: string;
-  titleFa?: string | null;
-  image?: string;
-  qty: number;
-  priceUsd: number | null;
-  landedUsd?: number | null;
-}
+export const dynamic = "force-dynamic";
 
+const FLOW = ["PENDING_PAYMENT", "PAID", "PROCESSING", "SHIPPED", "DELIVERED"] as const;
+
+const orderSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(254),
+  phone: z.string().trim().max(20).optional(),
+  receiver: z.string().trim().min(2).max(100),
+  address: z.string().trim().min(6).max(500),
+  city: z.string().trim().min(2).max(60),
+  postalCode: z.string().trim().max(12).optional(),
+  notes: z.string().trim().max(500).optional(),
+  items: z.array(quoteLineSchema).min(1).max(30),
+});
+
+const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function orderCode(): string {
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let s = "";
-  for (let i = 0; i < 6; i++) s += alphabet[Math.floor(Math.random() * alphabet.length)];
+  for (let i = 0; i < 6; i++) s += ALPHABET[randomInt(ALPHABET.length)];
   return `KRW-${s}`;
 }
 
 export async function POST(req: NextRequest) {
+  const limited = rateLimit(req, { bucket: "orders-post", limit: 10, windowMs: 10 * 60_000 });
+  if (limited) return limited;
   try {
-    const body = (await req.json()) as {
-      email?: string;
-      phone?: string;
-      receiver?: string;
-      address?: string;
-      city?: string;
-      postalCode?: string;
-      notes?: string;
-      items?: IncomingItem[];
-      landedUsd?: number;
-      totalIrr?: number;
-      fxAtOrder?: number;
-    };
-
-    const items = body.items ?? [];
-    if (!body.email || !body.receiver || !body.address || !body.city || items.length === 0) {
+    const parsed = orderSchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "email, receiver, address, city and at least one item are required" },
+        { error: "اطلاعات سفارش کامل یا معتبر نیست؛ ایمیل، نام گیرنده، شهر و نشانی را بررسی کنید." },
         { status: 400 }
       );
     }
+    const d = parsed.data;
 
-    // Checkpoint 5 — Server-side checkout policy gate before order creation
-    for (const it of items) {
-      const checkTitle = it.titleFa ? `${it.title} ${it.titleFa}` : it.title;
-      const decision = evaluateOffer({
-        title: checkTitle,
-        priceUsd: it.priceUsd,
-      });
-      if (isBlockedDecision(decision)) {
-        return NextResponse.json(
-          {
-            error:
-              decision.messageFa ??
-              "این کالا به دلیل محدودیت‌های قانونی یا مقررات گمرکی و حمل هوایی، در کاروان قابل سفارش نیست.",
-            code: decision.code,
-            item: it.title,
-          },
-          { status: 422 }
-        );
-      }
+    const quote = await buildQuote(d.items);
+    if (!quote.ok) {
+      const bad = quote.lines.find((l) => !l.ok);
+      return NextResponse.json(
+        {
+          error: bad?.messageFa ?? "برخی کالاهای سبد قابل سفارش نیستند.",
+          code: bad?.issue,
+          item: bad ? `${bad.store}:${bad.externalId}` : undefined,
+        },
+        { status: 422 }
+      );
     }
 
-    const subtotalUsd = Math.round(
-      items.reduce((s, it) => s + (it.priceUsd ?? 0) * it.qty, 0) * 100
-    ) / 100;
-    const landedUsd =
-      body.landedUsd ??
-      Math.round(
-        items.reduce((s, it) => s + (it.landedUsd ?? it.priceUsd ?? 0) * it.qty, 0) * 100
-      ) / 100;
-    const fxAtOrder = body.fxAtOrder ?? 0;
-    const totalIrr = body.totalIrr ?? Math.round(landedUsd * fxAtOrder);
-
-    const order = await db.order.create({
-      data: {
-        code: orderCode(),
-        email: body.email.toLowerCase().trim(),
-        phone: body.phone ?? null,
-        receiver: body.receiver,
-        address: body.address,
-        city: body.city,
-        postalCode: body.postalCode ?? null,
-        notes: body.notes ?? null,
-        itemsJson: JSON.stringify(items),
-        subtotalUsd,
-        landedUsd,
-        totalIrr,
-        fxAtOrder,
-        status: "PENDING_PAYMENT",
-      },
-    });
-
-    return NextResponse.json({
-      ok: true,
-      code: order.code,
-      subtotalUsd,
-      landedUsd,
-      totalIrr,
-      fxAtOrder,
-      status: order.status,
-    });
-  } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "order creation failed" },
-      { status: 500 }
+    const snapshot = JSON.stringify(
+      quote.lines.map((l) => ({
+        store: l.store,
+        externalId: l.externalId,
+        title: l.title,
+        titleFa: l.titleFa,
+        image: l.image,
+        qty: l.qty,
+        unitUsd: l.unitUsd,
+        unitLandedUsd: l.unitLandedUsd,
+      }))
     );
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        const order = await db.order.create({
+          data: {
+            code: orderCode(),
+            email: d.email,
+            phone: d.phone || null,
+            receiver: d.receiver,
+            address: d.address,
+            city: d.city,
+            postalCode: d.postalCode || null,
+            notes: d.notes || null,
+            itemsJson: snapshot,
+            subtotalUsd: quote.subtotalUsd,
+            landedUsd: quote.landedUsd,
+            totalIrr: quote.totalIrr,
+            fxAtOrder: quote.fx.usdIrr,
+            status: "PENDING_PAYMENT",
+          },
+        });
+        return NextResponse.json({
+          ok: true,
+          code: order.code,
+          subtotalUsd: quote.subtotalUsd,
+          landedUsd: quote.landedUsd,
+          totalIrr: quote.totalIrr,
+          totalToman: quote.totalToman,
+          fxAtOrder: quote.fx.usdIrr,
+          status: order.status,
+        });
+      } catch (e) {
+        if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") continue;
+        throw e;
+      }
+    }
+    throw new Error("order code collision limit reached");
+  } catch (err) {
+    console.error("orders POST error:", err);
+    return NextResponse.json({ error: "ثبت سفارش با خطا روبه‌رو شد؛ لطفاً دوباره تلاش کنید." }, { status: 500 });
   }
 }
 
 export async function GET(req: NextRequest) {
-  const email = req.nextUrl.searchParams.get("email");
-  if (!email) {
-    return NextResponse.json({ error: "email is required" }, { status: 400 });
+  const limited = rateLimit(req, { bucket: "orders-get", limit: 30, windowMs: 10 * 60_000 });
+  if (limited) return limited;
+  try {
+    const code = req.nextUrl.searchParams.get("code") ?? "";
+    const email = req.nextUrl.searchParams.get("email") ?? "";
+    if (!code.trim() || !email.trim()) {
+      return NextResponse.json({ error: "کد سفارش و ایمیل هر دو لازم است." }, { status: 400 });
+    }
+    const order = await findOrderByCodeAndEmail(code, email);
+    if (!order) return NextResponse.json({ error: NOT_FOUND_FA }, { status: 404 });
+
+    const stage = FLOW.indexOf(order.status as (typeof FLOW)[number]);
+    return NextResponse.json({
+      code: order.code,
+      status: order.status,
+      stage,
+      stages: FLOW,
+      cancelled: order.status === "CANCELLED",
+      receiver: order.receiver,
+      city: order.city,
+      items: publicItems(order.itemsJson),
+      subtotalUsd: order.subtotalUsd,
+      landedUsd: order.landedUsd,
+      totalIrr: order.totalIrr,
+      fxAtOrder: order.fxAtOrder,
+      createdAt: order.createdAt,
+      updatedAt: order.updatedAt,
+    });
+  } catch (err) {
+    console.error("orders GET error:", err);
+    return NextResponse.json({ error: "دریافت سفارش با خطا روبه‌رو شد." }, { status: 500 });
   }
-  const orders = await db.order.findMany({
-    where: { email: email.toLowerCase().trim() },
-    orderBy: { createdAt: "desc" },
-    take: 20,
-  });
-  return NextResponse.json({
-    orders: orders.map((o) => ({
-      code: o.code,
-      status: o.status,
-      items: JSON.parse(o.itemsJson) as IncomingItem[],
-      subtotalUsd: o.subtotalUsd,
-      landedUsd: o.landedUsd,
-      totalIrr: o.totalIrr,
-      fxAtOrder: o.fxAtOrder,
-      createdAt: o.createdAt,
-      receiver: o.receiver,
-      city: o.city,
-    })),
-  });
 }

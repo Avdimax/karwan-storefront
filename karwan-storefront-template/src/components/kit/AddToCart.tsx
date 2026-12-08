@@ -30,20 +30,20 @@ export function AddToCart({
   const add = useCart((s) => s.add);
 
   return (
-    <div className="flex items-stretch gap-2">
-      <div className="flex items-center overflow-hidden rounded-xl border border-border bg-card">
+    <div className="flex flex-col gap-2.5">
+      <div className="flex items-center justify-between overflow-hidden rounded-full border border-border bg-white">
         <button
           onClick={() => setQty((q) => Math.max(1, q - 1))}
           className="px-3 py-2.5 text-muted-foreground hover:text-ink"
-          aria-label="decrease quantity"
+          aria-label="کاهش تعداد"
         >
           <Minus className="h-4 w-4" aria-hidden />
         </button>
-        <span className="w-8 text-center font-mono2 text-sm">{qty}</span>
+        <span className="text-sm font-bold tabular-nums" aria-live="polite">تعداد: {qty.toLocaleString("fa-IR")}</span>
         <button
           onClick={() => setQty((q) => Math.min(20, q + 1))}
           className="px-3 py-2.5 text-muted-foreground hover:text-ink"
-          aria-label="increase quantity"
+          aria-label="افزایش تعداد"
         >
           <Plus className="h-4 w-4" aria-hidden />
         </button>
@@ -53,12 +53,12 @@ export function AddToCart({
         onClick={() => {
           if (priceUsd === null) return;
           add({ store, externalId, title, titleFa, image, url, priceUsd }, qty);
-          toast({ title: "Added to cart", description: `${qty} × ${title.slice(0, 50)}` });
+          toast({ title: "به سبد خرید اضافه شد", description: `${qty.toLocaleString("fa-IR")} × ${(titleFa ?? title).slice(0, 50)}` });
         }}
-        className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-ink px-6 py-3 font-display text-sm font-bold tracking-widest uppercase text-paper transition-colors hover:bg-gold hover:text-ink disabled:opacity-40"
+        className="flex h-11 items-center justify-center gap-2 rounded-full bg-saffron px-6 text-sm font-bold text-ink transition-colors hover:bg-gold-bright focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lapis disabled:opacity-40"
       >
         <ShoppingCart className="h-4 w-4" aria-hidden />
-        {priceUsd === null ? "Unavailable" : "Add to cart"}
+        {priceUsd === null ? "ناموجود" : "افزودن به سبد خرید"}
       </button>
     </div>
   );

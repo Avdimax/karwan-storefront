@@ -1,12 +1,13 @@
 // Global Department & Collection Showcase — Persian-first editorial showcase.
 import Link from "next/link";
-import { ArrowLeft, Compass, Layers, Sparkles } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import { PageHeader } from "@/components/kit/PageHeader";
 import { COLLECTIONS, DEPARTMENT_TREE } from "@/lib/site";
-import { QUAD_DISCOVERY_ROW_1, QUAD_DISCOVERY_ROW_2 } from "@/lib/merchandising";
 import { toPersianDigits } from "@/components/storefront/shared";
 import { SectionHead } from "@/components/kit/SectionHead";
 import { Reveal } from "@/components/kit/Reveal";
-import { QuadCategoryGrid } from "@/components/kit/QuadCategoryGrid";
+import { CategoryCard } from "@/components/kit/CategoryCard";
+import { CARDS_ROW_1, CARDS_ROW_2 } from "@/lib/category-cards";
 
 export const metadata = {
   title: "ویترین دسته‌بندی‌های جهانی کاروان | Collections",
@@ -16,35 +17,11 @@ export const metadata = {
 
 export default function CollectionsIndex() {
   return (
-    <div dir="rtl" className="font-fa min-h-screen">
-      {/* Aspirational Hero Banner */}
-      <section className="border-b border-line-dark bg-grid-dark bg-glow-dark bg-ink">
-        <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16">
-          <p className="inline-flex items-center gap-2 rounded-full border border-gold/30 bg-ink-soft px-3.5 py-1 text-xs font-medium text-gold-bright">
-            <Sparkles className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
-            <span>بخش‌های تخصصی خرید بین‌المللی</span>
-          </p>
-          <h1 className="mt-4 text-3xl font-extrabold leading-tight text-paper sm:text-5xl">
-            ویترین دسته‌بندی‌های جهانی{" "}
-            <span className="text-gold-grad">کاروان</span>
-          </h1>
-          <p className="mt-3 max-w-2xl text-sm leading-7 text-paper/70 sm:text-base">
-            از گجت‌های دیجیتال و کارت‌های گرافیک نسل جدید تا کتونی‌های اورجینال و لوازم مدرن منزل؛ هر
-            دپارتمان مستقیماً بهترین پیشنهادهای آمازون، ایبی، علی‌اکسپرس و علی‌بابا را با قیمت نهایی
-            تومانی پیش روی شما می‌گذارد.
-          </p>
-          <div className="mt-6 flex flex-wrap items-center gap-3 text-xs text-paper/75">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-line-dark bg-ink-soft px-3 py-1.5">
-              <Layers className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
-              {toPersianDigits(DEPARTMENT_TREE.length)} دپارتمان تخصصی
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-line-dark bg-ink-soft px-3 py-1.5">
-              <Compass className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
-              {toPersianDigits(COLLECTIONS.length)} کلکسیون منتخب
-            </span>
-          </div>
-        </div>
-      </section>
+    <div dir="rtl" className="min-h-screen bg-paper">
+      <PageHeader
+        title="همه‌ی دسته‌بندی‌ها"
+        subtitle={`${toPersianDigits(DEPARTMENT_TREE.length)} دپارتمان و ${toPersianDigits(COLLECTIONS.length)} مجموعه‌ی منتخب؛ هر کدام جست‌وجوی زنده در آمازون و علی‌اکسپرس با قیمت تمام‌شده‌ی تومانی.`}
+      />
 
       {/* Section 01 — Primary Visual Browse (32 Quad-Tile Discovery Entry Points) */}
       <section className="border-b border-border bg-paper py-10 sm:py-12">
@@ -53,11 +30,13 @@ export default function CollectionsIndex() {
             n="01"
             title="Visual Discovery"
             titleFa="دسته‌بندی‌های پربازدید جهانی"
-            blurb="۳۲ مسیر سریع و تصویری برای دسترسی فوری به پرفروش‌ترین شاخه‌های دیجیتال، کتونی، قطعات کامپیوتر و خانه مدرن."
+            blurb="مسیرهای سریع و تصویری به پرفروش‌ترین شاخه‌های دیجیتال، کتونی، قطعات کامپیوتر و خانه."
           />
-          <QuadCategoryGrid
-            cards={[...QUAD_DISCOVERY_ROW_1, ...QUAD_DISCOVERY_ROW_2]}
-          />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {[...CARDS_ROW_1, ...CARDS_ROW_2].map((c) => (
+              <CategoryCard key={c.id} card={c} />
+            ))}
+          </div>
         </div>
       </section>
 
