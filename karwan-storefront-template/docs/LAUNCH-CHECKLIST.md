@@ -3,6 +3,8 @@
 Ordered, tick-as-you-go. Host-agnostic: anything that can run a Docker image (Liara, ArvanCloud, a VPS, Kubernetes) or a plain Node 22 process.
 Sections 1-3 can run in parallel with development; 4 onward is sequential.
 
+Liara (liara.ir) users: follow [`DEPLOY-LIARA.md`](DEPLOY-LIARA.md) for the platform-specific steps.
+
 Artifacts: `Dockerfile`, `.dockerignore`, `scripts/docker-entrypoint.sh`, `src/lib/check-env.mjs`, `.env.example` (every variable, commented), `GET /api/health`.
 
 ## 1. Owner prerequisites (business / legal)
