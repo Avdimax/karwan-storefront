@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rate-limit";
 import { buildPublicTracking } from "@/lib/orders/public";
-import { NOT_FOUND_FA, findOrderByCodeAndEmail, publicItems } from "../_lookup";
+import { NOT_FOUND_FA, findOrderByCodeAndEmail, publicItems, publicPayment } from "../_lookup";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +17,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ code: strin
     return NextResponse.json({
       code: order.code,
       ...buildPublicTracking(order),
+      ...publicPayment(order),
       receiver: order.receiver,
       city: order.city,
       items: publicItems(order.itemsJson),

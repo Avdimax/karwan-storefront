@@ -113,3 +113,7 @@ export const test = base.extend<Fixtures>({
 });
 
 export { expect };
+
+/** Fake ZarinPal gateway started by e2e/serve.mjs (same default port). */
+export const ZARINPAL_PORT = Number(process.env.E2E_ZARINPAL_PORT ?? 3199);
+export const ZARINPAL_ORIGIN = `http://localhost:${ZARINPAL_PORT}`;

@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { Loader2, PackageSearch } from "lucide-react";
+import { CreditCard, Loader2, PackageSearch } from "lucide-react";
 
 interface TimelineEntry {
   status: string;
@@ -31,6 +31,8 @@ interface TrackData {
   landedUsd: number;
   totalIrr: number;
   createdAt: string;
+  paymentsAvailable?: boolean;
+  payment?: { refId: string | null } | null;
 }
 
 const dateTimeFa = new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tehran" });
@@ -42,6 +44,28 @@ function TrackInner() {
   const [data, setData] = useState<TrackData | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [payBusy, setPayBusy] = useState(false);
+  const [payError, setPayError] = useState<string | null>(null);
+
+  const payNow = async () => {
+    if (!data || payBusy) return;
+    setPayBusy(true);
+    setPayError(null);
+    try {
+      const r = await fetch("/api/payments/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: data.code, email: email.trim() }),
+      });
+      const json = await r.json().catch(() => ({}));
+      if (!r.ok || !json.url) throw new Error(json.error ?? "شروع پرداخت ممکن نشد.");
+      window.location.assign(json.url);
+    } catch (e) {
+      setPayError(e instanceof Error ? e.message : "شروع پرداخت ممکن نشد.");
+      setPayBusy(false);
+    }
+  };
 
   const lookup = async () => {
     if (!code.trim() || !email.includes("@") || busy) return;
@@ -118,6 +142,26 @@ function TrackInner() {
           </div>
 
           <p className="mt-4 text-sm text-ink">{data.statusDescription}</p>
+
+          {data.paymentsAvailable && (
+            <div className="mt-4">
+              <button
+                onClick={() => void payNow()}
+                disabled={payBusy}
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-saffron px-6 text-sm font-bold text-ink hover:opacity-90 disabled:opacity-50"
+              >
+                {payBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <CreditCard className="h-4 w-4" aria-hidden />}
+                پرداخت با زرین‌پال
+              </button>
+              {payError && <p className="mt-3 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{payError}</p>}
+            </div>
+          )}
+          {data.payment?.refId && (
+            <p className="mt-4 text-sm text-muted-foreground">
+              شماره پیگیری زرین‌پال:{" "}
+              <span dir="ltr" data-testid="track-ref-id" className="select-all font-semibold text-ink">{data.payment.refId}</span>
+            </p>
+          )}
 
           {data.cancelled || data.refunded ? (
             <p className="mt-6 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">

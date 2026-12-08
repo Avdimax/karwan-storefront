@@ -8,7 +8,8 @@ import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
 import { buildQuote, quoteLineSchema } from "@/lib/quote";
 import { buildPublicTracking } from "@/lib/orders/public";
-import { NOT_FOUND_FA, findOrderByCodeAndEmail, publicItems } from "./_lookup";
+import { paymentsAvailable } from "@/lib/payments/zarinpal";
+import { NOT_FOUND_FA, findOrderByCodeAndEmail, publicItems, publicPayment } from "./_lookup";
 
 export const dynamic = "force-dynamic";
 
@@ -98,6 +99,7 @@ export async function POST(req: NextRequest) {
           totalToman: quote.totalToman,
           fxAtOrder: quote.fx.usdIrr,
           status: order.status,
+          paymentsAvailable: paymentsAvailable(),
         });
       } catch (e) {
         if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") continue;
@@ -126,6 +128,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       code: order.code,
       ...buildPublicTracking(order),
+      ...publicPayment(order),
       receiver: order.receiver,
       city: order.city,
       items: publicItems(order.itemsJson),
