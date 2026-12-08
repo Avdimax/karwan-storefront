@@ -36,6 +36,16 @@ test.describe("smoke: pages render without uncaught errors", () => {
     expect(body).toContain("/collections");
   });
 
+  test("/api/health reports the database as up, uncached, without leaking config", async ({ request }) => {
+    const res = await request.get("/api/health");
+    expect(res.status()).toBe(200);
+    expect(res.headers()["cache-control"]).toContain("no-store");
+    const body = await res.json();
+    expect(body).toMatchObject({ ok: true, db: "up" });
+    expect(JSON.stringify(body)).not.toMatch(/postgres|password|secret/i);
+    expect((await request.head("/api/health")).status()).toBe(200);
+  });
+
   test("/manifest.webmanifest", async ({ request }) => {
     const res = await request.get("/manifest.webmanifest");
     expect(res.status()).toBe(200);

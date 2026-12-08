@@ -27,9 +27,9 @@ bun run db:migrate       # create/upgrade the schema from prisma/migrations
 # seed the journal articles
 bun scripts/seed.ts
 
-# production
-bun run build
-bun run start            # http://localhost:3000
+# production build, run locally (standalone server; see "Deploy")
+npm run build
+npm run start            # node .next/standalone/server.js, http://localhost:3000
 
 # development
 bun run dev
@@ -189,7 +189,8 @@ Rendered line-by-line on every PDP and frozen at checkout (rate stored on the
 | `/api/orders` | POST / GET | create order / list by email |
 | `/api/orders/[code]` | GET | track a `KRW-` order (status stages) |
 | `/api/contact` | POST | contact message or `newsletter: true` opt-in |
-| `/api/evidence` | GET | DB counters (searches, translations, cached products…) |
+| `/api/evidence` | GET | DB counters (searches, translations, cached products…); needs `x-admin-token` |
+| `/api/health` | GET | liveness/readiness: `200 {ok,db:"up"}` after `SELECT 1`, `503` if the DB is down |
 
 ## 7. Rebranding in one file
 
@@ -205,3 +206,21 @@ Rendered line-by-line on every PDP and frozen at checkout (rate stored on the
 - eBay is SIM by design until Browse API keys are provisioned (see doc 01 §Data).
 - Account page is an email-lookup demo; production adds OTP auth via Kavenegar.
 - All network-dependent features degrade gracefully offline (SIM + fallbacks).
+
+## 9. Deploy
+
+Host-agnostic: anything that runs a Docker image or a Node 22 process.
+
+- **Go-live checklist** (hosting, domain/TLS, env vars, ZarinPal, SMS, backups, smoke test, rollback): [`docs/LAUNCH-CHECKLIST.md`](docs/LAUNCH-CHECKLIST.md)
+- **Image**: [`Dockerfile`](Dockerfile) (multi-stage, Next `output: "standalone"`, non-root, `HEALTHCHECK` on `/api/health`)
+
+```bash
+docker build -t karwan --build-arg NEXT_PUBLIC_SITE_URL=https://your-domain .   # needs network (Google Fonts, npm, Prisma engines), no DB
+docker run --rm -p 3000:3000 --env-file prod.env karwan                           # check env -> prisma migrate deploy -> node server.js
+docker run --rm --env-file prod.env karwan migrate                                # migrations only (release step); then run with SKIP_MIGRATIONS=1
+```
+
+Every environment variable is listed and commented in [`.env.example`](.env.example); the container refuses to start in
+production without `DATABASE_URL`, `AUTH_SECRET` and a real `SMS_PROVIDER` (`src/lib/check-env.mjs`).
+Without Docker: `npm ci && npx prisma generate && npm run build && npm run start:prod`.
+Run a single instance (the rate limiter is in-memory).

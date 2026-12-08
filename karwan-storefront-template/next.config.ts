@@ -5,6 +5,12 @@ const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  // HTTPS-only for a year once deployed. Production builds only, so local http dev is unaffected;
+  // browsers ignore this header on plain-http responses anyway. No includeSubDomains/preload until
+  // every subdomain of the real domain is known to serve HTTPS.
+  ...(process.env.NODE_ENV === "production"
+    ? [{ key: "Strict-Transport-Security", value: "max-age=31536000" }]
+    : []),
   {
     // Report-Only until the policy is verified against real traffic.
     key: "Content-Security-Policy-Report-Only",
