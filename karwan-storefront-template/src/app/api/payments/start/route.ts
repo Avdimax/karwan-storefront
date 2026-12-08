@@ -3,20 +3,27 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { rateLimit } from "@/lib/rate-limit";
-import { NOT_FOUND_FA, findOrderByCodeAndEmail } from "@/app/api/orders/_lookup";
+import { csrfGuard } from "@/lib/auth/request-guard";
+import { getCurrentCustomer } from "@/lib/auth/session";
+import { NOT_FOUND_FA, findOrderByCodeAndEmail, findOrderForCustomer } from "@/app/api/orders/_lookup";
 import { getZarinpalConfig } from "@/lib/payments/zarinpal";
 import { startPayment, callbackUrlFor } from "@/lib/payments/service";
 
 export const dynamic = "force-dynamic";
 
-const bodySchema = z.object({ code: z.string().trim().min(1).max(32), email: z.string().trim().min(3).max(254) });
+const bodySchema = z.object({ code: z.string().trim().min(1).max(32), email: z.string().trim().max(254).optional() });
 
 export async function POST(req: NextRequest) {
+  const blocked = csrfGuard(req); // cross-site requests must not act with a signed-in visitor's session
+  if (blocked) return blocked;
   const limited = rateLimit(req, { bucket: "payments-start", limit: 10, windowMs: 10 * 60_000 });
   if (limited) return limited;
   try {
     const parsed = bodySchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: "کد سفارش و ایمیل هر دو لازم است." }, { status: 400 });
+    const email = parsed.data.email?.trim() ?? "";
+    const me = email ? null : await getCurrentCustomer().catch(() => null);
+    if (!email && !me) return NextResponse.json({ error: "کد سفارش و ایمیل هر دو لازم است." }, { status: 400 });
     const config = getZarinpalConfig();
     if (!config) {
       return NextResponse.json(
@@ -24,7 +31,7 @@ export async function POST(req: NextRequest) {
         { status: 503 }
       );
     }
-    const order = await findOrderByCodeAndEmail(parsed.data.code, parsed.data.email);
+    const order = me ? await findOrderForCustomer(parsed.data.code, me.id) : await findOrderByCodeAndEmail(parsed.data.code, email);
     if (!order) return NextResponse.json({ error: NOT_FOUND_FA }, { status: 404 });
 
     const r = await startPayment(order, callbackUrlFor(req), config);

@@ -28,6 +28,15 @@ const schema = z.object({
   ZARINPAL_MERCHANT_ID: optionalString,
   ZARINPAL_MODE: optionalString.pipe(z.enum(["sandbox", "production"]).optional()).transform((v) => v ?? "sandbox"),
   ZARINPAL_BASE_URL: optionalString.pipe(z.string().url().optional()),
+  // Customer sign-in (SMS one-time codes). AUTH_SECRET is required in production (src/lib/auth/crypto.ts).
+  AUTH_SECRET: optionalString,
+  SMS_PROVIDER: optionalString.pipe(z.enum(["console", "kavenegar", "smsir"]).optional()),
+  SMS_BASE_URL: optionalString.pipe(z.string().url().optional()),
+  KAVENEGAR_API_KEY: optionalString,
+  KAVENEGAR_TEMPLATE: optionalString,
+  SMSIR_API_KEY: optionalString,
+  SMSIR_TEMPLATE_ID: optionalString,
+  SMSIR_CODE_PARAM: optionalString,
 });
 
 type Parsed = z.infer<typeof schema>;
@@ -62,6 +71,16 @@ function parse(): Env {
       ZARINPAL_MERCHANT_ID: e.ZARINPAL_MERCHANT_ID?.trim() || undefined,
       ZARINPAL_MODE: e.ZARINPAL_MODE?.trim() === "production" ? "production" : "sandbox",
       ZARINPAL_BASE_URL: undefined,
+      AUTH_SECRET: e.AUTH_SECRET?.trim() || undefined,
+      SMS_PROVIDER: ["console", "kavenegar", "smsir"].includes(e.SMS_PROVIDER?.trim() ?? "")
+        ? (e.SMS_PROVIDER!.trim() as "console" | "kavenegar" | "smsir")
+        : undefined,
+      SMS_BASE_URL: undefined,
+      KAVENEGAR_API_KEY: e.KAVENEGAR_API_KEY?.trim() || undefined,
+      KAVENEGAR_TEMPLATE: e.KAVENEGAR_TEMPLATE?.trim() || undefined,
+      SMSIR_API_KEY: e.SMSIR_API_KEY?.trim() || undefined,
+      SMSIR_TEMPLATE_ID: e.SMSIR_TEMPLATE_ID?.trim() || undefined,
+      SMSIR_CODE_PARAM: e.SMSIR_CODE_PARAM?.trim() || undefined,
     };
   }
   return Object.freeze({

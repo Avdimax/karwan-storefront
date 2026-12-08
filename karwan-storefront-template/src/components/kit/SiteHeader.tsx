@@ -59,6 +59,7 @@ export function SiteHeader({ stores }: { stores: StoreId[] }) {
   const isFa = locale === "fa";
 
   const [fx, setFx] = useState<FxPayload | null>(null);
+  const [me, setMe] = useState<{ phoneMasked: string; name: string | null } | null>(null);
   const [catState, setCatState] = useState({ open: false, path: "" });
   const [searchState, setSearchState] = useState({ open: false, path: "" });
 
@@ -76,6 +77,16 @@ export function SiteHeader({ stores }: { stores: StoreId[] }) {
       .catch(() => {});
     return () => ctrl.abort();
   }, []);
+
+  // who is signed in (re-checked on every navigation; the endpoint answers 200 { customer: null } for guests)
+  useEffect(() => {
+    const ctrl = new AbortController();
+    fetch("/api/auth/me", { signal: ctrl.signal, cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { customer: { phoneMasked: string; name: string | null } | null } | null) => setMe(d?.customer ?? null))
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [pathname]);
 
   return (
     <>
@@ -115,8 +126,23 @@ export function SiteHeader({ stores }: { stores: StoreId[] }) {
             </div>
 
             <nav aria-label="حساب و سبد خرید" className="flex items-center justify-end gap-1 sm:gap-2">
-              <Link href="/account" className="hidden rounded-md px-2 py-1.5 text-[12px] leading-4 hover:bg-white/10 sm:block">
-                <span className="block text-white/70">سلام، وارد شوید</span>
+              <Link
+                href={me ? "/account" : "/login"}
+                data-testid="header-account"
+                className="hidden rounded-md px-2 py-1.5 text-[12px] leading-4 hover:bg-white/10 sm:block"
+              >
+                <span className="block text-white/70">
+                  {me ? (
+                    <>
+                      سلام،{" "}
+                      <bdi dir="ltr" data-testid="header-customer">
+                        {me.name?.trim() || toPersianDigits(me.phoneMasked)}
+                      </bdi>
+                    </>
+                  ) : (
+                    "سلام، وارد شوید"
+                  )}
+                </span>
                 <span className="flex items-center gap-1 font-bold">
                   <User className="h-3.5 w-3.5" aria-hidden="true" />
                   حساب و سفارش‌ها

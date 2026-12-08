@@ -105,9 +105,12 @@ model Order {
   carrier        String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @default(now()) @updatedAt
+  customerId  Int? // set server-side from the signed-in session (never from the client body)
+  customer    Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
   events      OrderEvent[]
   payments    Payment[]
 
+  @@index([customerId])
   @@index([email])
   @@index([createdAt])
   @@index([status])
@@ -189,4 +192,47 @@ model RailCache {
   itemsJson String
   ms        Int
   fetchedAt DateTime @default(now())
+}
+
+// Customer account, created on first successful SMS sign-in. `phone` is always the normalized
+// 09xxxxxxxxx form (src/lib/auth/phone.ts).
+model Customer {
+  id          Int               @id @default(autoincrement())
+  phone       String            @unique
+  name        String?
+  email       String?
+  createdAt   DateTime          @default(now())
+  lastLoginAt DateTime?
+  sessions    CustomerSession[]
+  orders      Order[]
+}
+
+// One-time sign-in codes. Only an HMAC of the code is stored (src/lib/auth/otp.ts).
+// `consumedAt` is set when the code is used OR invalidated by a newer request.
+model OtpCode {
+  id         Int       @id @default(autoincrement())
+  phone      String
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int       @default(0)
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+  ipHash     String?
+
+  @@index([phone, createdAt])
+  @@index([expiresAt])
+}
+
+// Server-side session; the cookie holds a random token, the database only its HMAC.
+model CustomerSession {
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique
+  customerId Int
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  @@index([customerId])
+  @@index([expiresAt])
 }

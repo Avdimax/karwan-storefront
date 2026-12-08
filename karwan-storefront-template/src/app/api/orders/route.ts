@@ -6,10 +6,12 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
+import { csrfGuard } from "@/lib/auth/request-guard";
 import { buildQuote, quoteLineSchema } from "@/lib/quote";
 import { buildPublicTracking } from "@/lib/orders/public";
 import { paymentsAvailable } from "@/lib/payments/zarinpal";
-import { NOT_FOUND_FA, findOrderByCodeAndEmail, publicItems, publicPayment } from "./_lookup";
+import { getCurrentCustomer } from "@/lib/auth/session";
+import { NOT_FOUND_FA, findOrderByCodeAndEmail, findOrderForCustomer, publicItems, publicPayment } from "./_lookup";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +34,8 @@ function orderCode(): string {
 }
 
 export async function POST(req: NextRequest) {
+  const blocked = csrfGuard(req); // cross-site requests must not act with a signed-in visitor's session
+  if (blocked) return blocked;
   const limited = rateLimit(req, { bucket: "orders-post", limit: 10, windowMs: 10 * 60_000 });
   if (limited) return limited;
   try {
@@ -43,6 +47,9 @@ export async function POST(req: NextRequest) {
       );
     }
     const d = parsed.data;
+
+    // owner comes from the session cookie only; the request body has no customerId field
+    const customer = await getCurrentCustomer().catch(() => null);
 
     const quote = await buildQuote(d.items);
     if (!quote.ok) {
@@ -88,6 +95,7 @@ export async function POST(req: NextRequest) {
             totalIrr: quote.totalIrr,
             fxAtOrder: quote.fx.usdIrr,
             status: "PENDING_PAYMENT",
+            customerId: customer?.id ?? null,
           },
         });
         return NextResponse.json({
@@ -119,10 +127,17 @@ export async function GET(req: NextRequest) {
   try {
     const code = req.nextUrl.searchParams.get("code") ?? "";
     const email = req.nextUrl.searchParams.get("email") ?? "";
-    if (!code.trim() || !email.trim()) {
+    if (!code.trim()) {
       return NextResponse.json({ error: "کد سفارش و ایمیل هر دو لازم است." }, { status: 400 });
     }
-    const order = await findOrderByCodeAndEmail(code, email);
+    let order;
+    if (email.trim()) {
+      order = await findOrderByCodeAndEmail(code, email);
+    } else {
+      const me = await getCurrentCustomer().catch(() => null);
+      if (!me) return NextResponse.json({ error: "کد سفارش و ایمیل هر دو لازم است." }, { status: 400 });
+      order = await findOrderForCustomer(code, me.id);
+    }
     if (!order) return NextResponse.json({ error: NOT_FOUND_FA }, { status: 404 });
 
     return NextResponse.json({
