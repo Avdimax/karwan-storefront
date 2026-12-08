@@ -7,7 +7,13 @@ const optionalString = z
   .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined));
 
 const schema = z.object({
-  DATABASE_URL: z.string().min(1),
+  DATABASE_URL: z
+    .string()
+    .min(1, "DATABASE_URL is required")
+    .refine((v) => /^postgres(ql)?:\/\//i.test(v.trim()), {
+      message:
+        "DATABASE_URL must be a PostgreSQL URL (postgresql://user:pass@host:5432/db). SQLite file: URLs are no longer supported; see README > Database.",
+    }),
   NEXT_PUBLIC_SITE_URL: optionalString.pipe(z.string().url().optional()),
   ANTHROPIC_API_KEY: optionalString,
   TRANSLATE_PROVIDER: optionalString.pipe(z.enum(["claude", "none"]).optional()),
@@ -36,6 +42,7 @@ function parse(): Env {
   } else {
     bad = new Set(res.error.issues.map((i) => String(i.path[0])));
     console.error(`env: invalid or missing variables: ${[...bad].join(", ")}`);
+    for (const i of res.error.issues) console.error(`env: ${String(i.path[0])}: ${i.message}`);
     // Best-effort lenient values so unrelated features keep working.
     const e = process.env;
     data = {

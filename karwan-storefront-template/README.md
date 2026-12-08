@@ -19,9 +19,10 @@ commerce flow (cart → checkout → orders → tracking).
 # prerequisites: bun (or node 20+) — the project ships with a lockfile for bun
 bun install
 
-# database (SQLite via Prisma) — schema + dev database are included
+# database (PostgreSQL via Prisma) — see "Database" below
+cp .env.example .env     # then set DATABASE_URL
 bun run db:generate
-bun run db:push          # only if you want to regenerate db/custom.db from schema
+bun run db:migrate       # create/upgrade the schema from prisma/migrations
 
 # seed the journal articles
 bun scripts/seed.ts
@@ -34,9 +35,54 @@ bun run start            # http://localhost:3000
 bun run dev
 ```
 
-The SQLite database ships **pre-populated** (`db/custom.db`): 9 seeded tables,
-journal articles, a warm `ProductCache` (~150 real offers), FX snapshots, search
-telemetry and a demo order. First page-load fetches live carousels.
+The legacy SQLite file `db/custom.db` (journal articles, a warm `ProductCache`, FX
+snapshots, search telemetry) is kept as a backup; load it into Postgres with
+`npm run db:import-sqlite` (see "Database"). First page-load fetches live carousels.
+
+## Database
+
+KARWAN uses **PostgreSQL 17** through Prisma. `DATABASE_URL` must be a
+`postgresql://` URL (the app validates this at startup).
+
+**Local Postgres, option A: Homebrew**
+
+```bash
+brew install postgresql@17 && brew services start postgresql@17
+createdb karwan_dev
+# .env: DATABASE_URL="postgresql://<your-os-user>@localhost:5432/karwan_dev?schema=public"
+```
+
+**Option B: Docker** (`docker-compose.yml`: postgres:17, named volume, healthcheck)
+
+```bash
+docker compose up -d db
+# .env: DATABASE_URL="postgresql://karwan:karwan@localhost:5432/karwan?schema=public"
+```
+
+**Migrations** (committed in `prisma/migrations/`)
+
+```bash
+npm run db:migrate    # dev: create a new migration after editing schema.prisma and apply it
+npm run db:deploy     # CI / production: apply pending migrations only (prisma migrate deploy)
+npm run db:generate   # regenerate the Prisma client
+```
+
+**Import the old SQLite data** (idempotent upserts, ids preserved, sequences reset,
+row counts compared; needs the `sqlite3` CLI; the SQLite file is opened read-only):
+
+```bash
+npm run db:deploy
+npm run db:import-sqlite                 # reads db/custom.db
+npm run db:import-sqlite -- path/to.db   # or another file
+```
+
+**E2E tests** use a separate database that is wiped on every run: `E2E_DATABASE_URL`
+(default: `karwan_e2e` on the same server as `DATABASE_URL`). The name must contain
+`e2e`, otherwise the runner refuses to start. The run creates the database if missing,
+recreates the schema, runs `prisma migrate deploy` and seeds fixtures.
+
+Note: Postgres `contains` filters are case-sensitive; use `mode: "insensitive"`
+for user-facing search (already done in `/api/search/suggest` and admin orders).
 
 ### Enable live eBay results
 
@@ -71,7 +117,7 @@ variables in the hosting provider's server-side environment for a deployed site.
 │  ├─ site.ts                  # ★ brand, nav, collections, FAQ — single rebrand file
 │  └─ wishlist.ts              # localStorage wishlist
 ├─ prisma/schema.prisma        # 9 models (see §4)
-├─ db/custom.db                # pre-seeded SQLite database
+├─ db/custom.db                # legacy SQLite backup (import with db:import-sqlite)
 ├─ scripts/seed.ts             # journal seeder
 └─ docs/
    ├─ INFORMATION-ARCHITECTURE.md   # every page/tab/element, with reasoning
@@ -104,7 +150,7 @@ classify → normalize → fan-out ×3 → dedup → rank → translate → dual
 Public behavior of each run: raw count → unique count → merged duplicates →
 per-store mode/latency → FX snapshot → translation stats → total ms.
 
-## 4. Database (Prisma + SQLite)
+## 4. Data model (Prisma + PostgreSQL)
 
 | Model | Purpose |
 |---|---|
@@ -118,8 +164,8 @@ per-store mode/latency → FX snapshot → translation stats → total ms.
 | `ContactMessage` | contact inbox |
 | `NewsletterSubscriber` | newsletter opt-ins |
 
-Swap `provider = "sqlite"` for `postgresql` in `prisma/schema.prisma` when moving
-to production; the schema is portable.
+The schema targets PostgreSQL (`String` maps to `text`, `Float` to `double precision`,
+`DateTime` to `timestamp(3)` in UTC).
 
 ## 5. Landed-cost model (`src/lib/landed.ts`)
 
